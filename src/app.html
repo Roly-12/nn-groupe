@@ -207,6 +207,8 @@
     #app,nav.tabs,.sheet-bg,.fab,.toast,#lock{display:none!important}
     #print{display:block;color:#000;font-size:12px}
   }
+body[data-role=saisie] .btn.danger,body[data-role=lecture] .btn.danger,body[data-role=aucun] .btn.danger{display:none}
+body[data-role=lecture] .fab,body[data-role=lecture] .card.actions,body[data-role=aucun] .fab,body[data-role=aucun] .card.actions{display:none}
 </style>
 </head>
 <body>
@@ -312,6 +314,7 @@ const FILIALES=[
         seed:[]},
       {id:'caisse', label:'Caisse', type:'caisse'},
       {id:'objectifs', label:'Objectifs', type:'objectifs'},
+      {id:'compta', label:'Comptabilité', type:'compta'},
       {id:'journal', label:'Journal', type:'journal'},
       {id:'corbeille', label:'Corbeille', type:'trash'},
       {id:'export', label:'Export Excel', type:'export'},
@@ -484,6 +487,7 @@ function persist(){
 }
 function save(){
   if(LOCK.locked) return;
+  try{ if(!roleGuard()) return; }catch(e){ console.error(e); }
   try{ auditDiff(); }catch(e){ console.error(e); }
   persist();
   try{ syncSchedule(); }catch(e){}
@@ -498,15 +502,15 @@ function nextNum(prefix){
 /* ===================== Navigation ===================== */
 let cur={f:'groupe',m:{},lf:'Tous',site:'Tous',cf:'En cours',pf:'Tous',pm:'',kf:'En cours',kp:'Tous',km:'',kd:'',if:'En cours',seg:'Tous',cs:'n',bt:'mois',bm:curYM(),by:String(new Date().getFullYear())};
 try{ Object.assign(cur,JSON.parse(sessionStorage.getItem('nav')||'{}')); }catch(e){}
-const F=()=>F_(cur.f)||FILIALES[0];
-const M=()=>{const f=F(); return f.menus.find(m=>m.id===cur.m[f.id])||f.menus[0];};
+const F=()=>{ const f=F_(cur.f); return f&&filOk(f.id)?f:FILIALES[0]; };
+const M=()=>{const f=F(), ok=f.menus.filter(m=>menuOk(f,m)); return ok.find(m=>m.id===cur.m[f.id])||ok[0];};
 function keepNav(){ try{ sessionStorage.setItem('nav',JSON.stringify(cur)); }catch(e){} }
 function go(fid,mid){ cur.f=fid; if(mid) cur.m[fid]=mid; cur.q=''; keepNav(); render(); scrollTo(0,0); }
 
 const VIEWS={home:viewHome,consol:viewConsol,dashboard:viewDash,collection:viewCollection,contact:viewContact,settings:viewSettings,
   simulator:viewSim,bilan:viewBilan,invdash:viewInvDash,loans:viewLoans,payments:viewPays,invbilan:viewInvBilan,registre:viewRegistre,investors:viewInvestors,transfers:viewTransfers,interets:viewInterets,clistats:viewClientStats,
   capdash:viewCapDash,capcontracts:viewCapContracts,capjour:viewCapJour,capops:viewCapOps,capbilan:viewCapBilan,capmodel:viewCapModel,
-  journal:viewJournal,trash:viewTrash,caisse:viewCaisse,objectifs:viewObjectifs,charges:viewCharges,export:viewExport,
+  compta:viewCompta,journal:viewJournal,trash:viewTrash,caisse:viewCaisse,objectifs:viewObjectifs,charges:viewCharges,export:viewExport,
   tmdash:viewTmDash,tmjour:viewTmJour,tmcontrats:viewTmContrats,tmvers:viewTmVers,imdash:viewImDash,imloyers:viewImLoyers,imbaux:viewImBaux};
 const ACTM={}, bootHooks=[], NNM={}, FABM={};
 function render(){
@@ -516,8 +520,8 @@ function render(){
   $('meta[name=theme-color]').content=f.color;
   $('#hdr').innerHTML=`<div class="brand"><div class="logo"><img src="${LOGO}" alt=""></div>
       <div style="flex:1;min-width:0"><h1>${esc(f.name)}</h1><p>${esc(f.tagline)}</p></div>${SM.email&&syncAvail()?`<button id="syncdot" data-go="groupe|reglages" aria-label="État de la synchronisation" style="width:14px;height:14px;border-radius:50%;border:2px solid #fff;background:#9CA3AF;flex:none;align-self:center"></button>`:''}</div>
-    <div class="chips">${f.menus.map(x=>`<button class="chip ${x.id===m.id?'on':''}" data-go="${f.id}|${x.id}">${esc(x.label)}</button>`).join('')}</div>`;
-  $('#tabs').innerHTML=FILIALES.map(x=>`<button class="tab ${x.id===f.id?'on':''}" style="--tc:${x.color}" data-go="${x.id}">${svg(x.icon,24)}<span>${esc(x.short)}</span></button>`).join('');
+    <div class="chips">${f.menus.filter(x=>menuOk(f,x)).map(x=>`<button class="chip ${x.id===m.id?'on':''}" data-go="${f.id}|${x.id}">${esc(x.label)}</button>`).join('')}</div>`;
+  $('#tabs').innerHTML=FILIALES.filter(x=>filOk(x.id)).map(x=>`<button class="tab ${x.id===f.id?'on':''}" style="--tc:${x.color}" data-go="${x.id}">${svg(x.icon,24)}<span>${esc(x.short)}</span></button>`).join('');
   $('#main').innerHTML=VIEWS[m.type](f,m);
   $('.chip.on')?.scrollIntoView({inline:'center',block:'nearest'});
   document.querySelector('.fab')?.remove();
@@ -549,7 +553,7 @@ function backupBanner(){
 function viewHome(){
   const subs=FILIALES.filter(x=>x.id!=='groupe'), ym=curYM();
   const news=S.data.groupe.actus.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,3);
-  return `${backupBanner()}
+  return `${backupBanner()}${roleBanner()}
   <div class="card hero"><div style="display:flex;align-items:center;gap:14px"><div class="logo" style="width:56px;height:56px;border-radius:14px"><img src="${LOGO}" alt="N&amp;N Groupe"></div>
     <div><b>Bienvenue chez N&amp;N Groupe</b><div style="font-size:12px;opacity:.85;letter-spacing:.4px;margin-top:3px">INVESTISSEMENT &amp; PROGRÈS</div></div></div>
     <p>Chaque filiale a son onglet en bas de l’écran. Les données sont enregistrées sur ce téléphone et fonctionnent sans Internet.</p></div>
@@ -676,33 +680,31 @@ function viewConsol(){
 function viewSettings(){
   const c=S.settings.company;
   return `<h2 class="sec">Synchronisation en ligne</h2><div id="syncbox">${syncBoxHTML()}</div>
-  <h2 class="sec">Informations sur les reçus</h2>
+  ${isAdmin()?`<h2 class="sec">Utilisateurs et droits</h2>${usersHTML()}`:''}
+  ${isAdmin()?`<h2 class="sec">Informations sur les reçus</h2>
   <div class="card">${[['Adresse',c.adresse],['Téléphone',c.tel],['E-mail',c.email],['RCCM / N° fiscal',c.rccm]].map(([l,v])=>`<div class="row"><span>${l}</span><b>${esc(v||'—')}</b></div>`).join('')}</div>
   <button class="btn ghost" data-act="editCompany">Modifier ces informations</button>
   <h2 class="sec">Devise</h2>
   <div class="card"><div class="field" style="margin:0"><select aria-label="Devise" onchange="NN.setCur(this.value)">
     ${['FCFA','€','$','MAD','DZD','TND','GNF','CDF'].map(x=>`<option ${x===S.settings.currency?'selected':''}>${x}</option>`).join('')}</select></div></div>
+`:''}
   <h2 class="sec">Site de ce téléphone</h2>
   <div class="card"><div class="field" style="margin:0"><select aria-label="Site" onchange="NN.setSite(this.value)">${SITES.map(x=>`<option ${x===S.settings.site?'selected':''}>${x}</option>`).join('')}</select></div>
     <p style="font-size:13px;color:var(--muted);margin:8px 2px 0">Site proposé par défaut pour les nouveaux prêts et apports.</p></div>
-  <h2 class="sec">Règles de gestion</h2>
-  ${gestionSettingsHTML()}
+  ${canManage()?`<h2 class="sec">Règles de gestion</h2>${gestionSettingsHTML()}`:''}
   <h2 class="sec">Votre nom</h2>
   <div class="card"><div class="field" style="margin:0"><label for="me">Nom affiché dans le journal et pour les autres utilisateurs</label><input id="me" type="text" value="${esc(localStorage.getItem('nn.me')||'')}" placeholder="${esc(meName())}" onchange="NN.setMe(this.value)"></div></div>
   <h2 class="sec">Code PIN et sécurité</h2>
   ${pinSettingsHTML()}
-  <h2 class="sec">Sauvegarde des données</h2>
-  <div class="card" style="font-size:14px;line-height:1.5">Les données sont enregistrées uniquement sur ce téléphone, et l’application fonctionne sans Internet.
-    Exportez régulièrement une sauvegarde (fichier .json) et gardez-la en lieu sûr (WhatsApp, e-mail, Google Drive…). Elle permet de tout récupérer sur un autre téléphone.<br>
-    <b>Dernière sauvegarde :</b> ${S.settings.lastBackup?fdate(S.settings.lastBackup):'jamais'}</div>
-  <div class="btn2"><button class="btn" data-act="exportData">Exporter</button><button class="btn ghost" data-act="importData">Importer</button></div>
-  <input type="file" id="importFile" accept=".json,application/json" hidden onchange="NN.importFile(this)">
+  <h2 class="sec">Sauvegardes</h2>
+  ${backupSettingsHTML()}
+  <input type="file" id="importFile" accept=".json,.nnbak,application/json,application/octet-stream" hidden onchange="NN.importFile(this)">
   <h2 class="sec">Installer l’application</h2>
   <div class="card" style="font-size:14px;line-height:1.55">
     <b>iPhone (Safari)</b> : bouton Partager → « Sur l’écran d’accueil ».<br>
     <b>Android (Chrome)</b> : menu ⋮ → « Installer l’application ».</div>
-  <h2 class="sec">Zone sensible</h2>
-  <button class="btn danger" data-act="wipe">Effacer toutes les données</button>`;
+  ${isAdmin()?`<h2 class="sec">Zone sensible</h2>
+  <button class="btn danger" data-act="wipe">Effacer toutes les données</button>`:''}`;
 }
 const hashPin=s=>{let h=5381; for(const ch of 'nn:'+s) h=((h*33)^ch.charCodeAt(0))>>>0; return h.toString(36);};
 
@@ -2507,7 +2509,7 @@ function localDocs(){
   ['meta~contacts','meta~company','meta~seq','meta~config'].forEach(id=>M.set(id,{p:'meta',j:metaJ(id)}));
   return M;
 }
-function syncPendingCount(){ const L=localDocs(); let n=0; L.forEach((v,id)=>{ if(SM.h[id]!==H(v.j)) n++; }); Object.keys(SM.h).forEach(id=>{ if(!L.has(id)) n++; }); return n; }
+function syncPendingCount(){ const L=localDocs(); let n=0; L.forEach((v,id)=>{ if(SM.h[id]!==H(v.j)&&roleCanPush(id,false)) n++; }); Object.keys(SM.h).forEach(id=>{ if(!L.has(id)&&roleCanPush(id,true)) n++; }); return n; }
 // Applique une modification reçue. Renvoie true si les données locales ont changé.
 function applyRemote(id,data){
   const j=data.d, del=!!data.del;
@@ -2532,8 +2534,8 @@ function syncSchedule(){ if(LOCK.locked||!SY.user||!SY.ready) return; clearTimeo
 function syncPush(){
   if(LOCK.locked||!SY.ready||!SY.db||!SY.user) return;
   const L=localDocs(), ops=[];
-  L.forEach((v,id)=>{ if(SM.h[id]!==H(v.j)&&!SY.inflight.has(id+'|'+v.j)) ops.push({id,p:v.p,j:v.j}); });
-  Object.keys(SM.h).forEach(id=>{ if(!L.has(id)&&!SY.inflight.has(id+'|del')) ops.push({id,del:true}); });
+  L.forEach((v,id)=>{ if(SM.h[id]!==H(v.j)&&!SY.inflight.has(id+'|'+v.j)&&roleCanPush(id,false)) ops.push({id,p:v.p,j:v.j}); });
+  Object.keys(SM.h).forEach(id=>{ if(!L.has(id)&&!SY.inflight.has(id+'|del')&&roleCanPush(id,true)) ops.push({id,del:true}); });
   if(!ops.length){ syncUI(); return; }
   for(let s=0;s<ops.length;s+=400){
     const part=ops.slice(s,s+400), b=FB.writeBatch(SY.db);
@@ -2589,7 +2591,7 @@ function syncLoad(){
   SY.loading=new Promise((ok,ko)=>{ const s=document.createElement('script'); s.src='fb.js'; s.onload=ok; s.onerror=()=>{ SY.loading=null; ko(new Error('load')); }; document.head.appendChild(s); })
     .then(()=>{ const app=FB.initializeApp(FB_CFG); SY.auth=FB.getAuth(app); SY.db=FB.initializeFirestore(app,{localCache:FB.memoryLocalCache()});
       if(localStorage.getItem('nn.emu')){ FB.connectAuthEmulator(SY.auth,'http://127.0.0.1:9099',{disableWarnings:true}); FB.connectFirestoreEmulator(SY.db,'127.0.0.1',8080); }
-      FB.onAuthStateChanged(SY.auth,u=>{ SY.user=u; if(u){ SM.email=u.email; smSave(); syncStart(); } else syncStop(); syncUI(); }); });
+      FB.onAuthStateChanged(SY.auth,u=>{ SY.user=u; if(u){ SM.email=u.email; smSave(); aclLoad().finally(()=>{ syncStart(); render(); }); } else { syncStop(); roleApply(); } syncUI(); }); });
   return SY.loading;
 }
 const AUTH_ERR={'auth/invalid-credential':'E-mail ou mot de passe incorrect.','auth/wrong-password':'E-mail ou mot de passe incorrect.','auth/user-not-found':'Ce compte n’existe pas.',
@@ -2618,8 +2620,10 @@ function syncBoxHTML(st){
     <div class="field"><label for="sy_pw">Mot de passe</label><input id="sy_pw" type="password" autocomplete="current-password"></div>
     <div id="sy_msg" style="font-size:13px;color:var(--red);min-height:18px">${SY.err?esc(errTxt(SY.err)):''}</div>
     <button class="btn" data-act="syncLogin" style="margin-bottom:0">${SY.busy?'Connexion…':'Se connecter'}</button>
-    <button class="btn ghost" data-act="syncReset" style="margin-bottom:0">Mot de passe oublié</button></div>`;
+    <button class="btn ghost" data-act="syncReset" style="margin-bottom:0">Mot de passe oublié</button>
+    <button class="btn ghost" data-act="syncSignup" style="margin-bottom:0">Créer mon compte employé</button></div>`;
   return `<div class="card"><div class="row"><span>Compte</span><b>${esc(SY.user.email)}</b></div>
+    <div class="row"><span>Droits</span><b>${myRole().role==='aucun'?'<span class="neg">Pas encore autorisé</span>':esc(ROLES[myRole().role])}</b></div>
     <div class="row"><span>État</span><b><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${st.c};margin-right:6px"></span>${esc(st.t)}</b></div>
     <div class="row"><span>Dernière synchronisation</span><b>${SM.last?new Date(SM.last).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'—'}</b></div></div>
     <button class="btn ghost" data-act="syncNow">Synchroniser maintenant</button>
@@ -2713,9 +2717,7 @@ window.NN={
   setCur:v=>{ S.settings.currency=v; save(); render(); toast('Devise enregistrée'); },
   simSet, capSet, simTable:()=>simTable(),
   importFile:inp=>{ const file=inp.files[0]; if(!file) return; const rd=new FileReader();
-    rd.onload=()=>{ try{ const o=JSON.parse(rd.result); if(!o||!o.data||!o.settings) throw 0;
-        if(!confirm('Remplacer les données de ce téléphone par celles de la sauvegarde ?')) return;
-        S=migrate(o); auditRebase(); auditNote('import','Sauvegarde importée ('+file.name+')'); syncResetLocal(); save(); render(); toast('Sauvegarde importée'); }catch(e){ toast('Fichier de sauvegarde invalide'); } inp.value=''; };
+    rd.onload=()=>{ if(!isAdmin()){ toast('Réservé aux fondateurs'); inp.value=''; return; } bkImportText(rd.result,file.name); inp.value=''; };
     rd.readAsText(file); },
 };
 Object.assign(window.NN,NNM);
@@ -2731,7 +2733,8 @@ else{ const man={name:'N&N Groupe',short_name:'N&N Groupe',start_url:'.',display
 // Démarrage une fois les données disponibles (tout de suite, ou après le code PIN)
 function boot(){
   auditRebase();
-  if(trashPurge()) save();
+  roleApply();
+  if(canManage()&&trashPurge()) save();
   persist(); render(); startSync();
   try{ bootHooks.forEach(f=>f()); }catch(e){ console.error(e); }
 }

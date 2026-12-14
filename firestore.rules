@@ -1,17 +1,38 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function autorise() {
-      return request.auth != null
-        && request.auth.token.email in ['exauceroly12@gmail.com', 'yannnsoungani@gmail.com'];
+    function connecte() { return request.auth != null; }
+    // Fondateurs : tous les droits
+    function fondateur() {
+      return connecte() && request.auth.token.email in ['exauceroly12@gmail.com', 'yannnsoungani@gmail.com'];
     }
-    match /rec/{id} {
-      allow read: if autorise();
-      allow write: if autorise()
-        && request.resource.data.keys().hasOnly(['p', 'd', 'del', 'u', 'by'])
+    function acl() { return get(/databases/$(database)/documents/acl/main).data; }
+    // Employés ajoutés par un fondateur (Réglages > Utilisateurs et droits), e-mail confirmé
+    function employe() {
+      return connecte() && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/acl/main)
+        && request.auth.token.email.lower() in acl().emails;
+    }
+    function role() { return acl().roles[request.auth.token.email.lower()]; }
+    function valide() {
+      return request.resource.data.keys().hasOnly(['p', 'd', 'del', 'u', 'by'])
         && request.resource.data.u == request.time
         && request.resource.data.d is string
         && request.resource.data.d.size() < 500000;
+    }
+    match /acl/{id} {
+      allow read: if fondateur() || (connecte() && request.auth.token.email.lower() in resource.data.emails);
+      allow write: if fondateur();
+    }
+    match /rec/{id} {
+      allow read: if fondateur() || employe();
+      allow write: if valide() && (
+        fondateur()
+        || (employe() && role() == 'gestion')
+        || (employe() && role() == 'saisie'
+            && !(id in ['meta~config', 'meta~company', 'meta~contacts'])
+            && (request.resource.data.del == false || request.resource.data.p in ['log', 'trash', 'pres']))
+      );
     }
   }
 }

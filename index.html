@@ -207,6 +207,8 @@
     #app,nav.tabs,.sheet-bg,.fab,.toast,#lock{display:none!important}
     #print{display:block;color:#000;font-size:12px}
   }
+body[data-role=saisie] .btn.danger,body[data-role=lecture] .btn.danger,body[data-role=aucun] .btn.danger{display:none}
+body[data-role=lecture] .fab,body[data-role=lecture] .card.actions,body[data-role=aucun] .fab,body[data-role=aucun] .card.actions{display:none}
 </style>
 </head>
 <body>
@@ -312,6 +314,7 @@ const FILIALES=[
         seed:[]},
       {id:'caisse', label:'Caisse', type:'caisse'},
       {id:'objectifs', label:'Objectifs', type:'objectifs'},
+      {id:'compta', label:'Comptabilité', type:'compta'},
       {id:'journal', label:'Journal', type:'journal'},
       {id:'corbeille', label:'Corbeille', type:'trash'},
       {id:'export', label:'Export Excel', type:'export'},
@@ -484,6 +487,7 @@ function persist(){
 }
 function save(){
   if(LOCK.locked) return;
+  try{ if(!roleGuard()) return; }catch(e){ console.error(e); }
   try{ auditDiff(); }catch(e){ console.error(e); }
   persist();
   try{ syncSchedule(); }catch(e){}
@@ -498,15 +502,15 @@ function nextNum(prefix){
 /* ===================== Navigation ===================== */
 let cur={f:'groupe',m:{},lf:'Tous',site:'Tous',cf:'En cours',pf:'Tous',pm:'',kf:'En cours',kp:'Tous',km:'',kd:'',if:'En cours',seg:'Tous',cs:'n',bt:'mois',bm:curYM(),by:String(new Date().getFullYear())};
 try{ Object.assign(cur,JSON.parse(sessionStorage.getItem('nav')||'{}')); }catch(e){}
-const F=()=>F_(cur.f)||FILIALES[0];
-const M=()=>{const f=F(); return f.menus.find(m=>m.id===cur.m[f.id])||f.menus[0];};
+const F=()=>{ const f=F_(cur.f); return f&&filOk(f.id)?f:FILIALES[0]; };
+const M=()=>{const f=F(), ok=f.menus.filter(m=>menuOk(f,m)); return ok.find(m=>m.id===cur.m[f.id])||ok[0];};
 function keepNav(){ try{ sessionStorage.setItem('nav',JSON.stringify(cur)); }catch(e){} }
 function go(fid,mid){ cur.f=fid; if(mid) cur.m[fid]=mid; cur.q=''; keepNav(); render(); scrollTo(0,0); }
 
 const VIEWS={home:viewHome,consol:viewConsol,dashboard:viewDash,collection:viewCollection,contact:viewContact,settings:viewSettings,
   simulator:viewSim,bilan:viewBilan,invdash:viewInvDash,loans:viewLoans,payments:viewPays,invbilan:viewInvBilan,registre:viewRegistre,investors:viewInvestors,transfers:viewTransfers,interets:viewInterets,clistats:viewClientStats,
   capdash:viewCapDash,capcontracts:viewCapContracts,capjour:viewCapJour,capops:viewCapOps,capbilan:viewCapBilan,capmodel:viewCapModel,
-  journal:viewJournal,trash:viewTrash,caisse:viewCaisse,objectifs:viewObjectifs,charges:viewCharges,export:viewExport,
+  compta:viewCompta,journal:viewJournal,trash:viewTrash,caisse:viewCaisse,objectifs:viewObjectifs,charges:viewCharges,export:viewExport,
   tmdash:viewTmDash,tmjour:viewTmJour,tmcontrats:viewTmContrats,tmvers:viewTmVers,imdash:viewImDash,imloyers:viewImLoyers,imbaux:viewImBaux};
 const ACTM={}, bootHooks=[], NNM={}, FABM={};
 function render(){
@@ -516,8 +520,8 @@ function render(){
   $('meta[name=theme-color]').content=f.color;
   $('#hdr').innerHTML=`<div class="brand"><div class="logo"><img src="${LOGO}" alt=""></div>
       <div style="flex:1;min-width:0"><h1>${esc(f.name)}</h1><p>${esc(f.tagline)}</p></div>${SM.email&&syncAvail()?`<button id="syncdot" data-go="groupe|reglages" aria-label="État de la synchronisation" style="width:14px;height:14px;border-radius:50%;border:2px solid #fff;background:#9CA3AF;flex:none;align-self:center"></button>`:''}</div>
-    <div class="chips">${f.menus.map(x=>`<button class="chip ${x.id===m.id?'on':''}" data-go="${f.id}|${x.id}">${esc(x.label)}</button>`).join('')}</div>`;
-  $('#tabs').innerHTML=FILIALES.map(x=>`<button class="tab ${x.id===f.id?'on':''}" style="--tc:${x.color}" data-go="${x.id}">${svg(x.icon,24)}<span>${esc(x.short)}</span></button>`).join('');
+    <div class="chips">${f.menus.filter(x=>menuOk(f,x)).map(x=>`<button class="chip ${x.id===m.id?'on':''}" data-go="${f.id}|${x.id}">${esc(x.label)}</button>`).join('')}</div>`;
+  $('#tabs').innerHTML=FILIALES.filter(x=>filOk(x.id)).map(x=>`<button class="tab ${x.id===f.id?'on':''}" style="--tc:${x.color}" data-go="${x.id}">${svg(x.icon,24)}<span>${esc(x.short)}</span></button>`).join('');
   $('#main').innerHTML=VIEWS[m.type](f,m);
   $('.chip.on')?.scrollIntoView({inline:'center',block:'nearest'});
   document.querySelector('.fab')?.remove();
@@ -549,7 +553,7 @@ function backupBanner(){
 function viewHome(){
   const subs=FILIALES.filter(x=>x.id!=='groupe'), ym=curYM();
   const news=S.data.groupe.actus.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,3);
-  return `${backupBanner()}
+  return `${backupBanner()}${roleBanner()}
   <div class="card hero"><div style="display:flex;align-items:center;gap:14px"><div class="logo" style="width:56px;height:56px;border-radius:14px"><img src="${LOGO}" alt="N&amp;N Groupe"></div>
     <div><b>Bienvenue chez N&amp;N Groupe</b><div style="font-size:12px;opacity:.85;letter-spacing:.4px;margin-top:3px">INVESTISSEMENT &amp; PROGRÈS</div></div></div>
     <p>Chaque filiale a son onglet en bas de l’écran. Les données sont enregistrées sur ce téléphone et fonctionnent sans Internet.</p></div>
@@ -676,33 +680,31 @@ function viewConsol(){
 function viewSettings(){
   const c=S.settings.company;
   return `<h2 class="sec">Synchronisation en ligne</h2><div id="syncbox">${syncBoxHTML()}</div>
-  <h2 class="sec">Informations sur les reçus</h2>
+  ${isAdmin()?`<h2 class="sec">Utilisateurs et droits</h2>${usersHTML()}`:''}
+  ${isAdmin()?`<h2 class="sec">Informations sur les reçus</h2>
   <div class="card">${[['Adresse',c.adresse],['Téléphone',c.tel],['E-mail',c.email],['RCCM / N° fiscal',c.rccm]].map(([l,v])=>`<div class="row"><span>${l}</span><b>${esc(v||'—')}</b></div>`).join('')}</div>
   <button class="btn ghost" data-act="editCompany">Modifier ces informations</button>
   <h2 class="sec">Devise</h2>
   <div class="card"><div class="field" style="margin:0"><select aria-label="Devise" onchange="NN.setCur(this.value)">
     ${['FCFA','€','$','MAD','DZD','TND','GNF','CDF'].map(x=>`<option ${x===S.settings.currency?'selected':''}>${x}</option>`).join('')}</select></div></div>
+`:''}
   <h2 class="sec">Site de ce téléphone</h2>
   <div class="card"><div class="field" style="margin:0"><select aria-label="Site" onchange="NN.setSite(this.value)">${SITES.map(x=>`<option ${x===S.settings.site?'selected':''}>${x}</option>`).join('')}</select></div>
     <p style="font-size:13px;color:var(--muted);margin:8px 2px 0">Site proposé par défaut pour les nouveaux prêts et apports.</p></div>
-  <h2 class="sec">Règles de gestion</h2>
-  ${gestionSettingsHTML()}
+  ${canManage()?`<h2 class="sec">Règles de gestion</h2>${gestionSettingsHTML()}`:''}
   <h2 class="sec">Votre nom</h2>
   <div class="card"><div class="field" style="margin:0"><label for="me">Nom affiché dans le journal et pour les autres utilisateurs</label><input id="me" type="text" value="${esc(localStorage.getItem('nn.me')||'')}" placeholder="${esc(meName())}" onchange="NN.setMe(this.value)"></div></div>
   <h2 class="sec">Code PIN et sécurité</h2>
   ${pinSettingsHTML()}
-  <h2 class="sec">Sauvegarde des données</h2>
-  <div class="card" style="font-size:14px;line-height:1.5">Les données sont enregistrées uniquement sur ce téléphone, et l’application fonctionne sans Internet.
-    Exportez régulièrement une sauvegarde (fichier .json) et gardez-la en lieu sûr (WhatsApp, e-mail, Google Drive…). Elle permet de tout récupérer sur un autre téléphone.<br>
-    <b>Dernière sauvegarde :</b> ${S.settings.lastBackup?fdate(S.settings.lastBackup):'jamais'}</div>
-  <div class="btn2"><button class="btn" data-act="exportData">Exporter</button><button class="btn ghost" data-act="importData">Importer</button></div>
-  <input type="file" id="importFile" accept=".json,application/json" hidden onchange="NN.importFile(this)">
+  <h2 class="sec">Sauvegardes</h2>
+  ${backupSettingsHTML()}
+  <input type="file" id="importFile" accept=".json,.nnbak,application/json,application/octet-stream" hidden onchange="NN.importFile(this)">
   <h2 class="sec">Installer l’application</h2>
   <div class="card" style="font-size:14px;line-height:1.55">
     <b>iPhone (Safari)</b> : bouton Partager → « Sur l’écran d’accueil ».<br>
     <b>Android (Chrome)</b> : menu ⋮ → « Installer l’application ».</div>
-  <h2 class="sec">Zone sensible</h2>
-  <button class="btn danger" data-act="wipe">Effacer toutes les données</button>`;
+  ${isAdmin()?`<h2 class="sec">Zone sensible</h2>
+  <button class="btn danger" data-act="wipe">Effacer toutes les données</button>`:''}`;
 }
 const hashPin=s=>{let h=5381; for(const ch of 'nn:'+s) h=((h*33)^ch.charCodeAt(0))>>>0; return h.toString(36);};
 
@@ -2507,7 +2509,7 @@ function localDocs(){
   ['meta~contacts','meta~company','meta~seq','meta~config'].forEach(id=>M.set(id,{p:'meta',j:metaJ(id)}));
   return M;
 }
-function syncPendingCount(){ const L=localDocs(); let n=0; L.forEach((v,id)=>{ if(SM.h[id]!==H(v.j)) n++; }); Object.keys(SM.h).forEach(id=>{ if(!L.has(id)) n++; }); return n; }
+function syncPendingCount(){ const L=localDocs(); let n=0; L.forEach((v,id)=>{ if(SM.h[id]!==H(v.j)&&roleCanPush(id,false)) n++; }); Object.keys(SM.h).forEach(id=>{ if(!L.has(id)&&roleCanPush(id,true)) n++; }); return n; }
 // Applique une modification reçue. Renvoie true si les données locales ont changé.
 function applyRemote(id,data){
   const j=data.d, del=!!data.del;
@@ -2532,8 +2534,8 @@ function syncSchedule(){ if(LOCK.locked||!SY.user||!SY.ready) return; clearTimeo
 function syncPush(){
   if(LOCK.locked||!SY.ready||!SY.db||!SY.user) return;
   const L=localDocs(), ops=[];
-  L.forEach((v,id)=>{ if(SM.h[id]!==H(v.j)&&!SY.inflight.has(id+'|'+v.j)) ops.push({id,p:v.p,j:v.j}); });
-  Object.keys(SM.h).forEach(id=>{ if(!L.has(id)&&!SY.inflight.has(id+'|del')) ops.push({id,del:true}); });
+  L.forEach((v,id)=>{ if(SM.h[id]!==H(v.j)&&!SY.inflight.has(id+'|'+v.j)&&roleCanPush(id,false)) ops.push({id,p:v.p,j:v.j}); });
+  Object.keys(SM.h).forEach(id=>{ if(!L.has(id)&&!SY.inflight.has(id+'|del')&&roleCanPush(id,true)) ops.push({id,del:true}); });
   if(!ops.length){ syncUI(); return; }
   for(let s=0;s<ops.length;s+=400){
     const part=ops.slice(s,s+400), b=FB.writeBatch(SY.db);
@@ -2589,7 +2591,7 @@ function syncLoad(){
   SY.loading=new Promise((ok,ko)=>{ const s=document.createElement('script'); s.src='fb.js'; s.onload=ok; s.onerror=()=>{ SY.loading=null; ko(new Error('load')); }; document.head.appendChild(s); })
     .then(()=>{ const app=FB.initializeApp(FB_CFG); SY.auth=FB.getAuth(app); SY.db=FB.initializeFirestore(app,{localCache:FB.memoryLocalCache()});
       if(localStorage.getItem('nn.emu')){ FB.connectAuthEmulator(SY.auth,'http://127.0.0.1:9099',{disableWarnings:true}); FB.connectFirestoreEmulator(SY.db,'127.0.0.1',8080); }
-      FB.onAuthStateChanged(SY.auth,u=>{ SY.user=u; if(u){ SM.email=u.email; smSave(); syncStart(); } else syncStop(); syncUI(); }); });
+      FB.onAuthStateChanged(SY.auth,u=>{ SY.user=u; if(u){ SM.email=u.email; smSave(); aclLoad().finally(()=>{ syncStart(); render(); }); } else { syncStop(); roleApply(); } syncUI(); }); });
   return SY.loading;
 }
 const AUTH_ERR={'auth/invalid-credential':'E-mail ou mot de passe incorrect.','auth/wrong-password':'E-mail ou mot de passe incorrect.','auth/user-not-found':'Ce compte n’existe pas.',
@@ -2618,8 +2620,10 @@ function syncBoxHTML(st){
     <div class="field"><label for="sy_pw">Mot de passe</label><input id="sy_pw" type="password" autocomplete="current-password"></div>
     <div id="sy_msg" style="font-size:13px;color:var(--red);min-height:18px">${SY.err?esc(errTxt(SY.err)):''}</div>
     <button class="btn" data-act="syncLogin" style="margin-bottom:0">${SY.busy?'Connexion…':'Se connecter'}</button>
-    <button class="btn ghost" data-act="syncReset" style="margin-bottom:0">Mot de passe oublié</button></div>`;
+    <button class="btn ghost" data-act="syncReset" style="margin-bottom:0">Mot de passe oublié</button>
+    <button class="btn ghost" data-act="syncSignup" style="margin-bottom:0">Créer mon compte employé</button></div>`;
   return `<div class="card"><div class="row"><span>Compte</span><b>${esc(SY.user.email)}</b></div>
+    <div class="row"><span>Droits</span><b>${myRole().role==='aucun'?'<span class="neg">Pas encore autorisé</span>':esc(ROLES[myRole().role])}</b></div>
     <div class="row"><span>État</span><b><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${st.c};margin-right:6px"></span>${esc(st.t)}</b></div>
     <div class="row"><span>Dernière synchronisation</span><b>${SM.last?new Date(SM.last).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'—'}</b></div></div>
     <button class="btn ghost" data-act="syncNow">Synchroniser maintenant</button>
@@ -2790,6 +2794,95 @@ Object.assign(ACTM,{
   trashEmpty:()=>{ if(!confirm('Vider la corbeille ? Tout son contenu sera supprimé définitivement.')) return; S.trash.forEach(x=>{ if(x.p==='photos') photoForget(x.r.id); }); S.trash=[]; save(); render(); toast('Corbeille vidée'); },
 });
 
+/* ===================== Sauvegardes automatiques ===================== */
+// 1) Un point de restauration par jour, gardé sur le téléphone (14 derniers jours + 1 par mois sur 12 mois), chiffré si un code PIN existe.
+// 2) Fichier de sauvegarde protégé par mot de passe, à envoyer hors du téléphone (WhatsApp, e-mail, Drive, iCloud…), proposé chaque semaine.
+const BK={db:null,last:localStorage.getItem('nn.bklast')||''};
+function bkDB(){ return BK.db||(BK.db=new Promise((ok,ko)=>{ const r=indexedDB.open('nnbackup',1); r.onupgradeneeded=()=>r.result.createObjectStore('b'); r.onsuccess=()=>ok(r.result); r.onerror=()=>ko(r.error); })); }
+const bkTx=(mode,fn)=>bkDB().then(db=>new Promise((ok,ko)=>{ const t=db.transaction('b',mode), st=t.objectStore('b'), r=fn(st); t.oncomplete=()=>ok(r&&r.result); t.onerror=()=>ko(t.error); }));
+async function bkSeal(txt){ const raw=new TextEncoder().encode(txt); return LOCK.dek?{enc:1,...await aesEnc(LOCK.dek,raw)}:{enc:0,txt}; }
+async function bkOpen(v){ if(!v.enc) return v.txt; if(!LOCK.dek) throw new Error('Ce point de restauration est chiffré : déverrouillez avec le code PIN'); return new TextDecoder().decode(await aesDec(LOCK.dek,v)); }
+function bkStats(){ return {prets:S.inv.loans.length,paiements:S.inv.pays.length,capital:S.cap.contrats.length,motos:S.tm.contrats.length,baux:S.im.baux.length,charges:S.charges.length}; }
+async function bkSnapshot(force){
+  const d=todayISO(); if(!force&&BK.last===d) return;
+  try{ const txt=JSON.stringify(S), v={d,t:new Date().toISOString(),by:meName(),ko:Math.round(txt.length/1024),st:bkStats(),...await bkSeal(txt)};
+    await bkTx('readwrite',st=>st.put(v,d)); BK.last=d; localStorage.setItem('nn.bklast',d); await bkPrune(); }catch(e){ console.error('backup',e); }
+}
+async function bkList(){ const all=await bkTx('readonly',st=>st.getAll()); return (all||[]).sort((a,b)=>b.d.localeCompare(a.d)); }
+async function bkPrune(){
+  const L=await bkList(), keep=new Set(L.slice(0,14).map(x=>x.d)), months=new Set();
+  L.forEach(x=>{ const m=x.d.slice(0,7); if(!months.has(m)&&months.size<12){ months.add(m); keep.add(x.d); } });
+  const del=L.filter(x=>!keep.has(x.d)); if(del.length) await bkTx('readwrite',st=>{ del.forEach(x=>st.delete(x.d)); });
+}
+// Fichier protégé par mot de passe
+async function bkFileEncrypt(pw){
+  const salt=crypto.getRandomValues(new Uint8Array(16)), key=await kekFrom(pw,salt,PIN_ITER);
+  return JSON.stringify({nnbackup:1,v:1,date:new Date().toISOString(),salt:b64(salt),iter:PIN_ITER,...await aesEnc(key,new TextEncoder().encode(JSON.stringify(S)))});
+}
+async function bkFileDecrypt(o,pw){ const key=await kekFrom(pw,unb64(o.salt),o.iter); return JSON.parse(new TextDecoder().decode(await aesDec(key,o))); }
+function bkRestore(o,lbl){
+  S=migrate(o); auditRebase(); auditNote('import','Restauration : '+lbl); syncResetLocal(); save(); closeAll(); render();
+  toast(SY.user?'Données restaurées. Les données en ligne plus récentes seront fusionnées.':'Données restaurées');
+}
+function backupSettingsHTML(){
+  const old=!S.settings.lastBackup||daysBetween(S.settings.lastBackup,todayISO())>7;
+  return `<div class="card" style="font-size:14px;line-height:1.55">
+    ✅ <b>Points de restauration automatiques</b> : une copie de toutes les données est faite chaque jour sur ce téléphone (14 jours + 1 par mois pendant un an)${hasPin()?', chiffrée avec le code PIN':''}.<br>
+    ${SY.user?'✅ <b>Copie en ligne</b> : les données sont aussi gardées sur le serveur sécurisé (Firebase).<br>':''}
+    ${old?'⚠️':'✅'} <b>Fichier de sauvegarde hors du téléphone</b> : dernier envoi ${S.settings.lastBackup?'le '+fdate(S.settings.lastBackup):'jamais'}. À faire chaque semaine (WhatsApp, e-mail, Google Drive, iCloud).</div>
+  <button class="btn" data-act="bkSend">Envoyer une sauvegarde protégée</button>
+  <div class="btn2"><button class="btn ghost" data-act="bkPoints">Points de restauration</button><button class="btn ghost" data-act="importData">Importer un fichier</button></div>
+  ${isAdmin()?`<button class="btn ghost" data-act="exportData">Exporter sans mot de passe (.json)</button>`:''}`;
+}
+function bkWeekly(){ // rappel hebdomadaire d'envoi du fichier
+  if(!isAdmin()) return;
+  const has=S.inv.loans.length+S.inv.pays.length+S.cap.ops.length+S.tm.vers.length+S.im.loyers.length>10;
+  const old=!S.settings.lastBackup||daysBetween(S.settings.lastBackup,todayISO())>7, asked=localStorage.getItem('nn.bkask')===todayISO();
+  if(!has||!old||asked||document.querySelector('.sheet-bg')) return;
+  localStorage.setItem('nn.bkask',todayISO());
+  sheet(`<h3>Sauvegarde de la semaine</h3><div class="preview">Votre dernière sauvegarde hors du téléphone date ${S.settings.lastBackup?'du '+fdate(S.settings.lastBackup):'de jamais'}. En cas de perte ou de vol du téléphone, ce fichier permet de tout récupérer.</div>
+    <button class="btn" data-act="bkSend">Envoyer maintenant</button><button class="btn ghost" data-act="close">Plus tard</button>`);
+}
+bootHooks.push(()=>{ bkSnapshot(); setTimeout(bkWeekly,2500); });
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden'&&!LOCK.locked&&S) bkSnapshot(); });
+Object.assign(ACTM,{
+  bkSend:()=>{ closeAll();
+    const bg=sheet(`<h3>Sauvegarde protégée</h3><div class="preview">Choisissez un mot de passe (au moins 6 caractères). Il sera demandé pour restaurer le fichier : notez-le en lieu sûr, il ne peut pas être récupéré.</div>
+      <div class="field"><label for="bk_1">Mot de passe</label><input id="bk_1" type="password" autocomplete="new-password"></div>
+      <div class="field"><label for="bk_2">Confirmer</label><input id="bk_2" type="password" autocomplete="new-password"></div>
+      <button class="btn" id="ok">Créer et envoyer le fichier</button><button class="btn ghost" data-act="close">Annuler</button>`);
+    bg.querySelector('#ok').onclick=async()=>{ const a=bg.querySelector('#bk_1').value, b=bg.querySelector('#bk_2').value;
+      if(a.length<6){ toast('Au moins 6 caractères'); return; } if(a!==b){ toast('Les deux mots de passe sont différents'); return; }
+      bg.querySelector('#ok').textContent='Chiffrement…';
+      const name=`nn-groupe-sauvegarde-${todayISO()}.nnbak`, file=new File([await bkFileEncrypt(a)],name,{type:'application/octet-stream'});
+      S.settings.lastBackup=todayISO(); save(); closeSheet(); render();
+      try{ if(navigator.canShare&&navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:'Sauvegarde N&N Groupe'}); toast('Sauvegarde envoyée'); return; } }catch(e){ if(e.name==='AbortError') return; }
+      const l=document.createElement('a'); l.href=URL.createObjectURL(file); l.download=name; document.body.appendChild(l); l.click(); l.remove(); toast('Sauvegarde téléchargée'); }; },
+  bkPoints:async()=>{ const L=await bkList();
+    sheet(`<h3>Points de restauration</h3><div class="preview">Copies automatiques faites sur ce téléphone. Restaurer remplace les données actuelles par celles du jour choisi (l’état actuel est d’abord gardé comme point de restauration).</div>
+      <div class="list">${L.map(x=>`<button class="card item" data-act="bkRestore" data-arg="${x.d}"><div class="ic">${svg('cal',20)}</div><div class="tx"><div class="t">${fdate(x.d)}</div>
+        <div class="s">${x.st?`${x.st.prets} prêts · ${x.st.paiements} paiements · ${x.st.motos} contrats motos · ${x.st.baux} baux`:''} · ${x.ko} Ko${x.enc?' · 🔒':''}</div></div></button>`).join('')||'<div class="card empty">Aucun point pour l’instant</div>'}</div>
+      <button class="btn ghost" data-act="close">Fermer</button>`); },
+  bkRestore:async d=>{ if(!isAdmin()){ toast('Réservé aux fondateurs'); return; }
+    if(!confirm('Revenir aux données du '+fdate(d)+' ? Les données actuelles seront remplacées.')) return;
+    try{ const v=await bkTx('readonly',st=>st.get(d)), o=JSON.parse(await bkOpen(v)); BK.last=''; await bkSnapshot(true); bkRestore(o,'point du '+fdate(d)); }catch(e){ toast(e.message||'Restauration impossible'); } },
+});
+// Import d'un fichier .nnbak (protégé) ou .json
+function bkImportText(txt,name){
+  let o; try{ o=JSON.parse(txt); }catch(e){ toast('Fichier de sauvegarde invalide'); return; }
+  if(o&&o.nnbackup){
+    const bg=sheet(`<h3>Fichier protégé</h3><div class="field"><label for="bk_p">Mot de passe de la sauvegarde</label><input id="bk_p" type="password"></div>
+      <button class="btn" id="ok">Restaurer</button><button class="btn ghost" data-act="close">Annuler</button>`);
+    bg.querySelector('#ok').onclick=async()=>{ try{ const d=await bkFileDecrypt(o,bg.querySelector('#bk_p').value);
+        if(!confirm('Remplacer les données de ce téléphone par celles de la sauvegarde ?')) return; await bkSnapshot(true); bkRestore(d,'fichier '+name); }
+      catch(e){ toast('Mot de passe incorrect'); } };
+    return;
+  }
+  if(!o||!o.data||!o.settings){ toast('Fichier de sauvegarde invalide'); return; }
+  if(!confirm('Remplacer les données de ce téléphone par celles de la sauvegarde ?')) return;
+  bkSnapshot(true).then(()=>bkRestore(o,'fichier '+name));
+}
+
 /* ===================== Code PIN : chiffrement des données et verrouillage ===================== */
 // Avec un code PIN, les données du téléphone sont chiffrées (AES-256). La clé de chiffrement est elle-même
 // protégée par une clé dérivée du PIN (PBKDF2, 200 000 tours) : sans le bon code, les données sont illisibles.
@@ -2915,6 +3008,96 @@ Object.assign(ACTM,{
       await vaultRemove(); auditNote('verrou','Code PIN retiré'); save(); closeSheet(); render(); toast('Code PIN retiré'); }; },
   lockNow:()=>{ closeAll(); showLock(); },
 });
+
+/* ===================== Utilisateurs et droits ===================== */
+// Fondateurs : tous les droits (mêmes adresses que dans les règles Firestore).
+const FOUNDERS=['exauceroly12@gmail.com','yannnsoungani@gmail.com'];
+const ROLES={admin:'Fondateur (tous les droits)',gestion:'Gérant (tout sauf les utilisateurs)',saisie:'Agent de saisie (ajoute et modifie, ne supprime pas)',lecture:'Consultation seulement'};
+const ROLE={acl:null};
+try{ ROLE.acl=JSON.parse(localStorage.getItem('nn.acl')||'null'); }catch(e){}
+function myRole(){
+  const email=(typeof SY!=='undefined'&&SY.user?.email)||'';
+  if(!email) return {role:'admin',fil:null};                      // utilisation locale, sans compte
+  if(FOUNDERS.includes(email.toLowerCase())) return {role:'admin',fil:null};
+  const a=ROLE.acl, k=email.toLowerCase();
+  if(a&&a.emails?.includes(k)) return {role:a.roles?.[k]||'lecture',fil:a.fil?.[k]?.length?a.fil[k]:null,nom:a.noms?.[k]};
+  return {role:'aucun',fil:[]};
+}
+const isAdmin=()=>myRole().role==='admin';
+const canManage=()=>['admin','gestion'].includes(myRole().role);
+const canWrite=()=>['admin','gestion','saisie'].includes(myRole().role);
+const canDelete=()=>canManage();
+const filOk=fid=>{ const r=myRole(); return fid==='groupe'||!r.fil||r.fil.includes(fid); };
+const GROUPE_MENUS={bilan:canManage,caisse:canManage,objectifs:canManage,journal:canManage,corbeille:canManage,export:canManage,compta:canManage};
+const menuOk=(f,m)=>f.id!=='groupe'||!GROUPE_MENUS[m.id]||GROUPE_MENUS[m.id]();
+async function aclLoad(){
+  if(!SY.db||!SY.user) return;
+  try{ const s=await FB.getDoc(FB.doc(SY.db,'acl','main')); ROLE.acl=s.exists()?s.data():null; }
+  catch(e){ if(!FOUNDERS.includes((SY.user.email||'').toLowerCase())) ROLE.acl=null; }
+  localStorage.setItem('nn.acl',JSON.stringify(ROLE.acl)); roleApply();
+}
+function roleApply(){
+  const r=myRole().role; document.body.dataset.role=r;
+  if(!filOk(cur.f)){ cur.f='groupe'; }
+}
+// Bloque localement ce que le rôle n'autorise pas (le serveur le refuse aussi)
+function roleGuard(){
+  const r=myRole().role; if(r==='admin'||r==='gestion'||!AUD.ready) return true;
+  const N=auditMap(), O=AUD.snap; let blocked=0;
+  const arr=p=>getP(p), put=(p,x)=>{ const a=arr(p); if(!a) return; const i=a.findIndex(z=>z.id===x.id); if(i>=0) a[i]=x; else a.push(x); };
+  if(r==='saisie'){ O.forEach((j,id)=>{ if(!N.has(id)){ const p=id.slice(0,id.indexOf('~')); put(p,JSON.parse(j)); blocked++; } });
+    if(blocked){ toast('Suppression réservée aux fondateurs et aux gérants'); render(); } return true; }
+  // lecture seule ou compte non autorisé : on annule tout
+  N.forEach((j,id)=>{ if(O.get(id)!==j){ const p=id.slice(0,id.indexOf('~')), o=O.get(id); if(o) put(p,JSON.parse(o)); else { const a=arr(p); const k=id.slice(id.indexOf('~')+1); if(a){ const i=a.findIndex(z=>z.id===k); if(i>=0) a.splice(i,1); } } blocked++; } });
+  O.forEach((j,id)=>{ if(!N.has(id)){ put(id.slice(0,id.indexOf('~')),JSON.parse(j)); blocked++; } });
+  if(blocked){ toast(r==='lecture'?'Compte en consultation seulement : modification annulée':'Compte non autorisé'); setTimeout(()=>{ closeAll(); render(); },10); }
+  return false;
+}
+// Documents que ce rôle peut envoyer au serveur
+function roleCanPush(id,del){
+  const r=myRole().role; if(r==='admin'||r==='gestion') return true;
+  if(r!=='saisie') return false;
+  if(['meta~config','meta~company','meta~contacts'].includes(id)) return false;
+  if(del&&!/^(log|trash|pres)~/.test(id)) return false;
+  return true;
+}
+function usersHTML(){
+  const a=ROLE.acl||{emails:[]};
+  return `<div class="card" style="font-size:14px;line-height:1.5;margin-bottom:8px">Donnez un accès à vos employés, avec des droits limités. L’employé crée son compte depuis l’écran de connexion (« Créer mon compte employé »), confirme son e-mail, puis vous l’ajoutez ici.</div>
+  <div class="list">${FOUNDERS.map(e=>`<div class="card item" style="cursor:default"><div class="ic">${svg('user',20)}</div><div class="tx"><div class="t">${esc(e)}</div><div class="s">${ROLES.admin}</div></div></div>`).join('')}
+  ${a.emails.map(e=>`<button class="card item" data-act="userEdit" data-arg="${esc(e)}"><div class="ic">${svg('user',20)}</div><div class="tx"><div class="t">${esc(a.noms?.[e]||e)}</div>
+    <div class="s">${esc(e)} · ${esc(ROLES[a.roles?.[e]]||'')}${a.fil?.[e]?.length?' · '+a.fil[e].map(f=>F_(f)?.short).join(', '):' · toutes les filiales'}</div></div></button>`).join('')}</div>
+  ${SY.user?`<button class="btn ghost" data-act="userEdit">+ Ajouter un employé</button>`:'<p style="font-size:13px;color:var(--muted);margin:6px 4px">Connectez-vous à la synchronisation pour gérer les utilisateurs.</p>'}`;
+}
+async function aclSave(a){ await FB.setDoc(FB.doc(SY.db,'acl','main'),a); ROLE.acl=a; localStorage.setItem('nn.acl',JSON.stringify(a)); }
+Object.assign(ACTM,{
+  userEdit:email=>{ if(!isAdmin()||!SY.user){ toast('Réservé aux fondateurs connectés'); return; }
+    const a=ROLE.acl?JSON.parse(JSON.stringify(ROLE.acl)):{emails:[],roles:{},fil:{},noms:{}}; ['roles','fil','noms'].forEach(k=>a[k]??={});
+    const e=email||'', subs=FILIALES.filter(f=>f.id!=='groupe'), cf=a.fil[e]||[];
+    const bg=sheet(`<h3>${e?'Modifier l’accès':'Ajouter un employé'}</h3>
+      <div class="field"><label for="u_e">E-mail de l’employé</label><input id="u_e" type="email" value="${esc(e)}" ${e?'readonly':''}></div>
+      <div class="field"><label for="u_n">Nom</label><input id="u_n" type="text" value="${esc(a.noms[e]||'')}"></div>
+      <div class="field"><label for="u_r">Droits</label><select id="u_r">${['gestion','saisie','lecture'].map(r=>`<option value="${r}" ${a.roles[e]===r?'selected':''}>${ROLES[r]}</option>`).join('')}</select></div>
+      <h4>Filiales visibles</h4><div class="card">${subs.map(f=>`<label style="display:flex;gap:10px;align-items:center;padding:6px 0"><input type="checkbox" value="${f.id}" ${!cf.length||cf.includes(f.id)?'checked':''} style="width:22px;height:22px;appearance:auto;-webkit-appearance:checkbox"> ${esc(f.name)}</label>`).join('')}</div>
+      <button class="btn" id="ok">Enregistrer</button>${e?`<button class="btn danger" id="rm">Retirer l’accès</button>`:''}<button class="btn ghost" data-act="close">Annuler</button>`);
+    bg.querySelector('#ok').onclick=async()=>{ const m=bg.querySelector('#u_e').value.trim().toLowerCase();
+      if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)){ toast('E-mail invalide'); return; } if(FOUNDERS.includes(m)){ toast('C’est un fondateur'); return; }
+      const fl=[...bg.querySelectorAll('input[type=checkbox]:checked')].map(x=>x.value);
+      if(!fl.length){ toast('Choisissez au moins une filiale'); return; }
+      if(!a.emails.includes(m)) a.emails.push(m); a.roles[m]=bg.querySelector('#u_r').value; a.fil[m]=fl.length===subs.length?[]:fl; a.noms[m]=bg.querySelector('#u_n').value.trim();
+      try{ await aclSave(a); auditNote('import','Accès donné à '+m+' ('+ROLES[a.roles[m]]+')'); save(); closeSheet(); render(); toast('Accès enregistré'); }
+      catch(err){ toast(err.code==='permission-denied'?'Refusé : publiez d’abord les nouvelles règles Firestore':'Erreur : '+(err.code||err.message)); } };
+    if(e) bg.querySelector('#rm').onclick=async()=>{ if(!confirm('Retirer l’accès de '+e+' ?')) return;
+      a.emails=a.emails.filter(x=>x!==e); delete a.roles[e]; delete a.fil[e]; delete a.noms[e];
+      try{ await aclSave(a); auditNote('import','Accès retiré à '+e); save(); closeSheet(); render(); toast('Accès retiré'); }catch(err){ toast('Erreur : '+(err.code||err.message)); } }; },
+  syncSignup:()=>{ const mail=$('#sy_mail').value.trim(), pw=$('#sy_pw').value;
+    if(!mail||pw.length<6){ $('#sy_msg').textContent='Saisissez votre e-mail et un mot de passe d’au moins 6 caractères.'; return; }
+    syncLoad().then(()=>FB.createUserWithEmailAndPassword(SY.auth,mail,pw)).then(c=>FB.sendEmailVerification(c.user)).then(()=>{
+      sheet(`<h3>Compte créé</h3><div class="preview">Un e-mail de confirmation a été envoyé à <b>${esc(mail)}</b>. Ouvrez-le et touchez le lien, puis demandez à un fondateur de vous donner l’accès. Ensuite, déconnectez-vous et reconnectez-vous.</div><button class="btn" data-act="close">OK</button>`); })
+    .catch(e=>{ const m=$('#sy_msg'); if(m) m.textContent=e.code==='auth/email-already-in-use'?'Ce compte existe déjà : connectez-vous.':errTxt(e.code||e.message); }); },
+});
+function roleBanner(){ const r=myRole(); if(r.role==='admin') return '';
+  return `<div class="banner">${svg('user',20)}<span>${r.role==='aucun'?'Compte pas encore autorisé : demandez à un fondateur de vous donner l’accès.':'Connecté : '+esc(r.nom||SY.user?.email||'')+' — '+esc(ROLES[r.role])}</span></div>`; }
 
 /* ===================== Modifications simultanées ===================== */
 // Quand un utilisateur ouvre un élément pour le modifier, les autres le voient (« Yann modifie ce prêt »).
@@ -3566,6 +3749,140 @@ Object.assign(ACTM,{
 });
 Object.assign(NNM,{ setXy:v=>{ cur.xy=v; keepNav(); render(); } });
 
+/* ===================== Comptabilité (plan comptable SYSCOHADA révisé) ===================== */
+// Écritures en partie double générées automatiquement à partir des opérations (comptabilité d'encaissement).
+const PCG={
+  '1011':'Capital social','4621':'Associés, comptes courants','1681':'Fonds reçus des investisseurs partenaires','1651':'Cautions reçues des locataires','1652':'Cautions reçues des chauffeurs',
+  '2451':'Matériel de transport (motos)','2741':'Prêts accordés aux clients','4711':'Capital confié aux agents (N&N Capital)','4191':'Clients, trop-perçus','5851':'Virements de fonds (entre sites et comptes)',
+  '5711':'Caisse Pointe-Noire','5712':'Caisse Brazzaville','5211':'Banque','5511':'Mobile Money',
+  '6042':'Carburant','6047':'Pièces détachées','6051':'Eau et électricité','6055':'Fournitures de bureau','6181':'Transports et déplacements','6221':'Loyers des bureaux','6241':'Entretien et réparations',
+  '6251':'Assurances','6281':'Communication (téléphone, internet)','6311':'Frais bancaires et Mobile Money','6324':'Commissions et honoraires','6325':'Primes versées aux agents (N&N Capital)',
+  '6371':'Gardiennage','6411':'Impôts et taxes','6612':'Salaires','6711':'Rémunération des investisseurs partenaires','6581':'Charges diverses (amendes, autres)',
+  '7061':'Versements des chauffeurs (location de motos)','7062':'Loyers encaissés','7063':'Frais de dossier','7064':'Versements des agents (N&N Capital)',
+  '7711':'Intérêts des prêts','7781':'Pénalités de retard','7581':'Produits divers',
+};
+const CH_CPT={'Loyer du bureau':'6221','Salaires':'6612','Commissions des agents':'6324','Transport / déplacements':'6181','Communication (crédit, internet)':'6281','Fournitures':'6055',
+  'Impôts et taxes':'6411','Frais bancaires / Mobile Money':'6311','Carburant':'6042','Entretien / réparation':'6241','Pièces détachées':'6047','Assurance':'6251',
+  'Vignette / taxes / stationnement':'6411','Amendes':'6581','Travaux':'6241','Entretien / réparations':'6241','Eau / électricité':'6051','Impôt foncier / taxes':'6411',
+  'Gardiennage':'6371','Commission d’agence':'6324'};
+const treso=(mode,site)=>{ const c=compteOf(mode); return c==='Banque'?'5211':c==='Mobile Money'?'5511':(site||defSite())==='Brazzaville'?'5712':'5711'; };
+const JRN={'5711':'CPN','5712':'CBZ','5211':'BQ','5511':'MM'};
+function comptaEcritures(){
+  const E=[]; let n=0;
+  // e(date, pièce, libellé, filiale, [[compte, débit, crédit], …])
+  const e=(d,pc,lib,fil,L)=>{ if(!d) return; L=L.filter(l=>Math.round(l[1]||0)||Math.round(l[2]||0)); if(!L.length) return; n++;
+    const tr=L.find(l=>/^5[257]/.test(l[0])); L.forEach(([c,db,cr])=>E.push({n,d:d.slice(0,10),j:tr?JRN[tr[0]]||'OD':'OD',pc:pc||'',lib,fil,c,db:Math.round(db||0),cr:Math.round(cr||0)})); };
+  S.inv.loans.forEach(L=>{ const c=clientOf(L), site=siteOf(L), al=new Map(allocPays(L).map(a=>[a.p.id,a]));
+    S.inv.pays.filter(p=>p.loanId===L.id).forEach(p=>{ const v=+p.montant||0, t=treso(p.mode,site), lb=(OP_LBL[p.type]||p.type)+' — '+c.nom+' ('+L.numero+')';
+      if(p.type==='Décaissement') e(p.date,p.recu,lb,'nsinv',[['2741',v,0],[t,0,v]]);
+      else if(p.type==='Remboursement'){ const a=al.get(p.id)||{it:0,cap:v}, it=Math.round(a.it), cap=v-it; e(p.date,p.recu,lb,'nsinv',[[t,v,0],['2741',0,cap],['7711',0,it]]); }
+      else if(p.type==='Frais') e(p.date,p.recu,lb,'nsinv',[[t,v,0],['7063',0,v]]);
+      else if(p.type==='Pénalité') e(p.date,p.recu,lb,'nsinv',[[t,v,0],['7781',0,v]]); }); });
+  S.inv.imv.forEach(m=>{ const C=S.inv.convs.find(x=>x.id===m.convId); if(!C) return; const v=+m.montant||0, t=treso(m.mode,siteOf(C)), lb=m.type+' — '+C.nom+' ('+C.numero+')';
+    if(m.type==='Apport') e(m.date,m.recu,lb,'nsinv',[[t,v,0],['1681',0,v]]);
+    else if(m.type==='Rémunération versée') e(m.date,m.recu,lb,'nsinv',[['6711',v,0],[t,0,v]]);
+    else if(PAYOUT.includes(m.type)){ // remboursement ou retrait : la part au-delà de l'apport est la rémunération
+      const dejaRendu=sum(S.inv.imv.filter(x=>x.convId===C.id&&PAYOUT.includes(x.type)&&x.type!=='Rémunération versée'&&(x.date<m.date||(x.date===m.date&&(x.cree||'')<(m.cree||'')))),'montant');
+      const cap=Math.max(0,Math.min(v,(+C.montant||0)-dejaRendu)), rem=v-cap; e(m.date,m.recu,lb,'nsinv',[['1681',cap,0],['6711',rem,0],[t,0,v]]); } });
+  S.inv.transfers.forEach(T=>{ const o=trOrigin(T), d=o==='Pointe-Noire'?'Brazzaville':'Pointe-Noire', v=+T.montant||0, f=+T.frais||0;
+    e(T.date,T.numero,'Transfert envoyé vers '+d,'nsinv',[['5851',v,0],['6311',f,0],[treso(T.mode,o),0,v+f]]);
+    if(T.recuLe){ const r=T.montantRecu!==''&&T.montantRecu!=null?+T.montantRecu:v; e(T.recuLe,T.numero,'Transfert reçu de '+o,'nsinv',[[treso(T.mode,d),r,0],['5851',0,r]]); } });
+  S.cap.ops.forEach(op=>{ const C=capById(op.contratId); if(!C) return; const v=+op.montant||0, t=treso(op.mode,siteOf(C)), lb=(CAP_LBL[op.type]||op.type)+' — '+agentOf(C).nom;
+    const k={'Versement':[[t,v,0],['7064',0,v]],'Capital confié':[['4711',v,0],[t,0,v]],'Capital restitué':[[t,v,0],['4711',0,v]],'Prime mensuelle':[['6325',v,0],[t,0,v]],'Prime de fin de contrat':[['6325',v,0],[t,0,v]]}[op.type];
+    if(k) e(op.date,op.recu,lb,'nncap',k); });
+  S.data.nncap.transactions.forEach(x=>{ const v=+x.montant||0, t=treso(x.mode); e(x.date,x.recu,x.libelle||'Opération diverse','nncap',x.sens==='Sortie'?[['6581',v,0],[t,0,v]]:[[t,v,0],['7581',0,v]]); });
+  S.tm.vers.forEach(v=>{ const C=tmById(v.contratId), m=+v.montant||0; e(v.date,v.recu,'Versement — '+(C?tmChauffeur(C).nom:''),'nntrans',[[treso(v.mode,C?.site),m,0],['7061',0,m]]); });
+  S.tm.contrats.forEach(C=>{ const n=tmChauffeur(C).nom;
+    e(C.debut,C.numero,'Caution reçue — '+n,'nntrans',[[treso(C.modeCaution,C.site),+C.caution||0,0],['1652',0,+C.caution||0]]);
+    if(C.cautionRendue) e(C.finLe,C.numero,'Caution rendue — '+n,'nntrans',[['1652',+C.cautionRendue,0],[treso('Espèces',C.site),0,+C.cautionRendue]]); });
+  S.data.nntrans.motos.forEach(m=>e(m.achat,m.immat,'Achat de la moto '+(m.immat||''),'nntrans',[['2451',+m.prix||0,0],[treso('Espèces',m.site),0,+m.prix||0]]));
+  S.im.loyers.forEach(p=>{ const B=imById(p.bailId), v=+p.montant||0; e(p.date,p.recu,'Loyer '+fmtYM(p.mois)+' — '+(B?imLocataire(B).nom:''),'nnimmo',[[treso(p.mode,B?imSite(B):''),v,0],['7062',0,v]]); });
+  S.im.baux.forEach(B=>{ const n=imLocataire(B).nom;
+    e(B.debut,B.numero,'Caution reçue — '+n,'nnimmo',[[treso(B.modeCaution,imSite(B)),+B.caution||0,0],['1651',0,+B.caution||0]]);
+    if(B.cautionRendue) e(B.finLe,B.numero,'Caution rendue — '+n,'nnimmo',[['1651',+B.cautionRendue,0],[treso('Espèces',imSite(B)),0,+B.cautionRendue]]); });
+  S.charges.forEach(c=>{ const v=+c.montant||0; e(c.date,'',(c.libelle||c.categorie)+(chargeObjLbl(c)?' — '+chargeObjLbl(c):''),c.fil,[[CH_CPT[c.categorie]||'6581',v,0],[treso(c.mode,c.site),0,v]]); });
+  S.caisse.mvts.forEach(m=>{ const v=+m.montant||0, t=treso(m.compte,m.site);
+    if(m.pair) e(m.date,'',m.libelle||'Virement interne',m.fil||'groupe',m.sens==='Sortie'?[['5851',v,0],[t,0,v]]:[[t,v,0],['5851',0,v]]);
+    else e(m.date,'',m.libelle||'Mouvement de caisse',m.fil||'groupe',m.sens==='Sortie'?[['4621',v,0],[t,0,v]]:[[t,v,0],['4621',0,v]]); });
+  return E.sort((a,b)=>a.d.localeCompare(b.d)||a.n-b.n);
+}
+const cptCls=c=>+String(c)[0];
+function comptaFiltre(E){ const y=cur.cy, f=cur.cfil; return E.filter(x=>(f==='Tous'||x.fil===f)&&(!y||x.d<=y+'-12-31')); }
+function comptaBalance(E,from,to){
+  const B={}; E.forEach(x=>{ if(x.d>to) return; const o=B[x.c]??={c:x.c,ad:0,ac:0,pd:0,pc:0};
+    // Les comptes de charges et de produits repartent de zéro chaque année
+    if(x.d<from){ if(cptCls(x.c)<6){ o.ad+=x.db; o.ac+=x.cr; } } else { o.pd+=x.db; o.pc+=x.cr; } });
+  return Object.values(B).map(o=>({...o,sd:o.ad+o.pd,sc:o.ac+o.pc,solde:(o.ad+o.pd)-(o.ac+o.pc)})).filter(o=>o.sd||o.sc).sort((a,b)=>a.c.localeCompare(b.c));
+}
+function comptaEtats(){
+  const y=cur.cy, E=comptaFiltre(comptaEcritures()), bal=comptaBalance(E,y+'-01-01',y+'-12-31');
+  const prod=bal.filter(o=>cptCls(o.c)===7).map(o=>({c:o.c,v:o.pc-o.pd})), chg=bal.filter(o=>cptCls(o.c)===6).map(o=>({c:o.c,v:o.pd-o.pc}));
+  const P=prod.reduce((s,x)=>s+x.v,0), C=chg.reduce((s,x)=>s+x.v,0), res=P-C;
+  const actif=bal.filter(o=>[2,4,5].includes(cptCls(o.c))&&o.solde>0).map(o=>({c:o.c,v:o.solde}));
+  const passif=bal.filter(o=>[1,4,5].includes(cptCls(o.c))&&o.solde<0).map(o=>({c:o.c,v:-o.solde}));
+  // Résultats des années précédentes (report à nouveau)
+  const ran=comptaBalance(E,'0000-01-01',(+y-1)+'-12-31').filter(o=>cptCls(o.c)>=6).reduce((s,o)=>s+(o.sc-o.sd),0);
+  return {E,bal,prod,chg,P,C,res,actif,passif,ran,TA:actif.reduce((s,x)=>s+x.v,0),TP:passif.reduce((s,x)=>s+x.v,0)+res+ran};
+}
+const cptL=c=>`${c} — ${PCG[c]||c}`;
+function viewCompta(){
+  cur.cy??=String(new Date().getFullYear()); cur.cfil??='Tous'; cur.ct??='resultat';
+  const X=comptaEtats(), yE=X.E.filter(x=>x.d.startsWith(cur.cy));
+  const years=[...new Set([String(new Date().getFullYear()),...comptaEcritures().map(x=>x.d.slice(0,4))])].sort().reverse();
+  const T=[['resultat','Compte de résultat'],['bilan','Bilan'],['balance','Balance'],['journal','Journal'],['grandlivre','Grand livre']];
+  const tbl=(rows,tot)=>`<div class="card">${rows.map(r=>`<div class="row"><span>${esc(cptL(r.c))}</span><b>${money(r.v)}</b></div>`).join('')||'<div class="empty" style="padding:8px">Rien</div>'}${tot}</div>`;
+  let body='';
+  if(cur.ct==='resultat') body=`<h2 class="sec">Produits (classe 7)</h2>${tbl(X.prod,`<div class="row"><span><b style="color:var(--text)">Total des produits</b></span><b class="pos">${money(X.P)}</b></div>`)}
+    <h2 class="sec">Charges (classe 6)</h2>${tbl(X.chg,`<div class="row"><span><b style="color:var(--text)">Total des charges</b></span><b class="neg">${money(X.C)}</b></div>`)}
+    <div class="card kpi" style="margin-top:10px"><div class="l">Résultat net comptable ${esc(cur.cy)} (produits − charges)</div><div class="v" style="color:${X.res<0?'var(--red)':'var(--ok)'}">${money(X.res)}</div></div>`;
+  else if(cur.ct==='bilan') body=`<h2 class="sec">Actif au 31/12/${esc(cur.cy)}</h2>${tbl(X.actif,`<div class="row"><span><b style="color:var(--text)">Total actif</b></span><b>${money(X.TA)}</b></div>`)}
+    <h2 class="sec">Passif au 31/12/${esc(cur.cy)}</h2>${tbl(X.passif,`<div class="row"><span>Report à nouveau (années précédentes)</span><b>${money(X.ran)}</b></div><div class="row"><span>Résultat de l’exercice</span><b class="${X.res<0?'neg':'pos'}">${money(X.res)}</b></div><div class="row"><span><b style="color:var(--text)">Total passif</b></span><b>${money(X.TP)}</b></div>`)}
+    ${Math.abs(X.TA-X.TP)>=1?`<div class="warnbox">Écart actif/passif : ${money(X.TA-X.TP)}. Un compte de trésorerie est sans doute négatif : saisissez le solde de départ des caisses (Groupe › Caisse › Mouvement manuel).</div>`:'<div class="card" style="font-size:13px;color:var(--ok)">✅ Bilan équilibré</div>'}`;
+  else if(cur.ct==='balance') body=`<div class="card scroll" style="padding:8px 10px"><table class="tbl"><thead><tr><th>Compte</th><th>Intitulé</th><th>Débit</th><th>Crédit</th><th>Solde</th></tr></thead><tbody>
+    ${X.bal.map(o=>`<tr data-act="cptOpen" data-arg="${o.c}" style="cursor:pointer"><td>${o.c}</td><td style="text-align:left">${esc(PCG[o.c]||'')}</td><td>${num(o.sd)}</td><td>${num(o.sc)}</td><td class="${o.solde<0?'neg':''}">${num(Math.abs(o.solde))} ${o.solde<0?'C':'D'}</td></tr>`).join('')}
+    <tr class="tot"><td colspan="2">TOTAL</td><td>${num(X.bal.reduce((s,o)=>s+o.sd,0))}</td><td>${num(X.bal.reduce((s,o)=>s+o.sc,0))}</td><td></td></tr></tbody></table></div>`;
+  else if(cur.ct==='journal') body=`<p style="font-size:13px;color:var(--muted);margin:4px">${yE.length} ligne(s) en ${esc(cur.cy)}. Les 300 dernières sont affichées ; l’export Excel contient tout.</p>
+    <div class="card scroll" style="padding:8px 10px"><table class="tbl"><thead><tr><th>Date</th><th>Jnl</th><th>Pièce</th><th>Compte</th><th>Libellé</th><th>Débit</th><th>Crédit</th></tr></thead><tbody>
+    ${yE.slice(-300).map(x=>`<tr><td>${fdate(x.d)}</td><td>${x.j}</td><td>${esc(x.pc)}</td><td>${x.c}</td><td style="text-align:left">${esc(x.lib)}</td><td>${x.db?num(x.db):''}</td><td>${x.cr?num(x.cr):''}</td></tr>`).join('')}</tbody></table></div>`;
+  else body=`<div class="list">${X.bal.map(o=>`<button class="card item" data-act="cptOpen" data-arg="${o.c}"><div class="tx"><div class="t">${esc(cptL(o.c))}</div><div class="s">Débit ${money(o.sd)} · Crédit ${money(o.sc)}</div></div><div class="r ${o.solde<0?'neg':''}">${money(Math.abs(o.solde))}<div class="s">${o.solde<0?'créditeur':'débiteur'}</div></div></button>`).join('')}</div>`;
+  return `<div class="card" style="font-size:13px;color:var(--muted);margin-bottom:10px">Comptabilité tenue automatiquement selon le plan comptable <b>SYSCOHADA révisé</b> (OHADA, Congo) : chaque prêt, paiement, versement, loyer et charge passe en écritures. Faites valider le plan de comptes et la clôture annuelle par votre expert-comptable.</div>
+  <div class="filters">${['Tous',...FILIALES.filter(f=>f.id!=='groupe').map(f=>f.id)].map(f=>`<button class="${cur.cfil===f?'on':''}" data-act="cfil" data-arg="${f}">${f==='Tous'?'Tout le groupe':esc(F_(f).short)}</button>`).join('')}</div>
+  <div class="field"><select aria-label="Exercice" onchange="NN.setCy(this.value)">${years.map(y=>`<option ${y===cur.cy?'selected':''}>${y}</option>`).join('')}</select></div>
+  <div class="filters">${T.map(([k,l])=>`<button class="${cur.ct===k?'on':''}" data-act="ct" data-arg="${k}">${l}</button>`).join('')}</div>
+  ${body}
+  <div class="btn2"><button class="btn ghost" data-act="comptaPdf">PDF (états)</button><button class="btn ghost" data-act="comptaXlsx">Excel (tout)</button></div>`;
+}
+function comptaPdfHTML(){
+  const X=comptaEtats(), y=cur.cy, fl=cur.cfil==='Tous'?'N&N GROUPE (toutes filiales)':F_(cur.cfil).name.toUpperCase();
+  const L=a=>a.map(r=>[r.c,esc(PCG[r.c]||''),num(r.v)]);
+  return `<div class="pd">${pdHead(fl,'États financiers '+y+' — SYSCOHADA')}
+    <div class="pd-bar"><span>COMPTE DE RÉSULTAT — EXERCICE ${y}</span><span>Montants en ${esc(S.settings.currency)}</span></div>
+    <div class="pd-sec">Produits</div>${pdTable(['Compte','Intitulé','Montant'],[...L(X.prod),{cls:'tot',c:['','<b>Total produits</b>',num(X.P)]}],[2])}
+    <div class="pd-sec">Charges</div>${pdTable(['Compte','Intitulé','Montant'],[...L(X.chg),{cls:'tot',c:['','<b>Total charges</b>',num(X.C)]}],[2])}
+    <div class="pd-tot"><span>RÉSULTAT NET</span><b>${money(X.res)}</b></div>
+    <div class="pd-bar"><span>BILAN AU 31/12/${y}</span><span></span></div>
+    <div class="pd-sec">Actif</div>${pdTable(['Compte','Intitulé','Montant'],[...L(X.actif),{cls:'tot',c:['','<b>Total actif</b>',num(X.TA)]}],[2])}
+    <div class="pd-sec">Passif</div>${pdTable(['Compte','Intitulé','Montant'],[...L(X.passif),['','Report à nouveau',num(X.ran)],['','Résultat de l’exercice',num(X.res)],{cls:'tot',c:['','<b>Total passif</b>',num(X.TP)]}],[2])}
+    <p class="pd-note">États établis automatiquement par l’application à partir des opérations enregistrées (comptabilité d’encaissement). À faire valider par l’expert-comptable.</p>
+    ${pdFoot()}</div>`;
+}
+Object.assign(ACTM,{
+  cfil:v=>{ cur.cfil=v; keepNav(); render(); }, ct:v=>{ cur.ct=v; keepNav(); render(); },
+  cptOpen:c=>{ const E=comptaFiltre(comptaEcritures()).filter(x=>x.c===c&&x.d.startsWith(cur.cy)); let s=0;
+    sheet(`<h3>${esc(cptL(c))}</h3><p style="font-size:13px;color:var(--muted)">Exercice ${esc(cur.cy)} · ${E.length} mouvement(s)</p>
+      <div class="card scroll" style="padding:8px 10px"><table class="tbl"><thead><tr><th>Date</th><th>Libellé</th><th>Débit</th><th>Crédit</th><th>Solde</th></tr></thead><tbody>
+      ${E.map(x=>{ s+=x.db-x.cr; return `<tr><td>${fdate(x.d)}</td><td style="text-align:left">${esc(x.lib)}</td><td>${x.db?num(x.db):''}</td><td>${x.cr?num(x.cr):''}</td><td>${num(s)}</td></tr>`; }).join('')}</tbody></table></div>`); },
+  comptaPdf:()=>printDoc(comptaPdfHTML(),'Etats financiers '+cur.cy),
+  comptaXlsx:()=>{ const X=comptaEtats(), y=cur.cy;
+    exportXlsx('NN-Comptabilite-'+y+(cur.cfil!=='Tous'?'-'+F_(cur.cfil).short:''),[
+      {n:'Journal',rows:[['N°','Date','Journal','Pièce','Compte','Intitulé du compte','Libellé','Filiale','Débit','Crédit'],...X.E.filter(x=>x.d.startsWith(y)).map(x=>[x.n,fdate(x.d),x.j,x.pc,x.c,PCG[x.c]||'',x.lib,F_(x.fil)?.short||'Groupe',x.db,x.cr])]},
+      {n:'Balance',rows:[['Compte','Intitulé','Débit','Crédit','Solde débiteur','Solde créditeur'],...X.bal.map(o=>[o.c,PCG[o.c]||'',o.sd,o.sc,o.solde>0?o.solde:0,o.solde<0?-o.solde:0])]},
+      {n:'Compte de résultat',rows:[['Compte','Intitulé','Montant'],['','PRODUITS',''],...X.prod.map(r=>[r.c,PCG[r.c],r.v]),['','Total produits',X.P],['','CHARGES',''],...X.chg.map(r=>[r.c,PCG[r.c],r.v]),['','Total charges',X.C],['','RÉSULTAT NET',X.res]]},
+      {n:'Bilan',rows:[['Compte','Intitulé','Montant'],['','ACTIF',''],...X.actif.map(r=>[r.c,PCG[r.c],r.v]),['','Total actif',X.TA],['','PASSIF',''],...X.passif.map(r=>[r.c,PCG[r.c],r.v]),['','Report à nouveau',X.ran],['','Résultat',X.res],['','Total passif',X.TP]]},
+      {n:'Plan de comptes',rows:[['Compte','Intitulé'],...Object.entries(PCG)]}]); },
+});
+Object.assign(NNM,{ setCy:v=>{ cur.cy=v; keepNav(); render(); } });
+
 /* ===================== N&N Transport : taxi-motos ===================== */
 const PH_CHAUF=['Pièce d’identité','Permis de conduire','Contrat signé','Garantie / caution'];
 const tmById=id=>S.tm.contrats.find(C=>C.id===id);
@@ -4213,9 +4530,7 @@ window.NN={
   setCur:v=>{ S.settings.currency=v; save(); render(); toast('Devise enregistrée'); },
   simSet, capSet, simTable:()=>simTable(),
   importFile:inp=>{ const file=inp.files[0]; if(!file) return; const rd=new FileReader();
-    rd.onload=()=>{ try{ const o=JSON.parse(rd.result); if(!o||!o.data||!o.settings) throw 0;
-        if(!confirm('Remplacer les données de ce téléphone par celles de la sauvegarde ?')) return;
-        S=migrate(o); auditRebase(); auditNote('import','Sauvegarde importée ('+file.name+')'); syncResetLocal(); save(); render(); toast('Sauvegarde importée'); }catch(e){ toast('Fichier de sauvegarde invalide'); } inp.value=''; };
+    rd.onload=()=>{ if(!isAdmin()){ toast('Réservé aux fondateurs'); inp.value=''; return; } bkImportText(rd.result,file.name); inp.value=''; };
     rd.readAsText(file); },
 };
 Object.assign(window.NN,NNM);
@@ -4231,7 +4546,8 @@ else{ const man={name:'N&N Groupe',short_name:'N&N Groupe',start_url:'.',display
 // Démarrage une fois les données disponibles (tout de suite, ou après le code PIN)
 function boot(){
   auditRebase();
-  if(trashPurge()) save();
+  roleApply();
+  if(canManage()&&trashPurge()) save();
   persist(); render(); startSync();
   try{ bootHooks.forEach(f=>f()); }catch(e){ console.error(e); }
 }
