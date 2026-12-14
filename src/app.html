@@ -1072,7 +1072,9 @@ function loanForm(L,preset={}){
       <div id="w_tunit">${F('tunit','Le taux est','select',[['mois','par mois'],['an','par an']])}</div></div>
     <div class="field" id="w_jours"><label for="l_jours">Durée du prêt (jours)</label>
       <div class="seg" style="margin-bottom:8px">${[10,20,30].map(j=>`<button data-j="${j}">${j} jours</button>`).join('')}</div>
-      <input id="l_jours" type="number" inputmode="numeric" min="1" value="${v.echeance&&v.debut?Math.max(1,daysBetween(v.debut,v.echeance)):30}"></div>
+      <input id="l_jours" type="number" inputmode="numeric" min="1" value="${v.echeance&&v.debut?Math.max(1,daysBetween(v.debut,v.echeance)):30}">
+      <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px;color:var(--text);font-weight:500"><input type="checkbox" id="l_tauto" style="width:24px;height:24px;flex:none;padding:0;margin:0;-webkit-appearance:checkbox;appearance:auto;accent-color:var(--accent)"> Intérêt selon la durée :
+        <input id="l_tjour" type="number" inputmode="decimal" step="any" style="width:70px;padding:8px" value="${S.settings.tauxJour??1}"> % par jour</label></div>
     <div class="two">${F('debut','Date du prêt','date')}<div id="w_ech">${F('echeance','Date d’échéance','date')}</div></div>
     <div id="w_mens" class="two">${F('duree','Durée (mois)','number')}${F('premiere','1ʳᵉ échéance','date')}</div>
     <div class="two">${F('frais','Frais de dossier','money')}${F('modeDecaiss','Remis en','select',MODES_PAY)}</div>
@@ -1086,10 +1088,17 @@ function loanForm(L,preset={}){
   bg.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{ v.type=b.dataset.t; bg.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x===b)); upd(); });
   q('l_client').onchange=e=>{ q('newc').style.display=e.target.value==='__new'?'block':'none'; };
   const chipJ=()=>bg.querySelectorAll('[data-j]').forEach(b=>b.classList.toggle('on',+b.dataset.j===+q('l_jours').value));
-  const setEch=()=>{ const d=q('l_debut').value, j=+q('l_jours').value; if(d&&j>0) q('l_echeance').value=addD(d,j); chipJ(); prev(); };
+  const autoT=()=>{ if(!q('l_tauto').checked) return; const j=+q('l_jours').value, tj=+q('l_tjour').value||0; if(j>0) q('l_taux').value=Math.round(j*tj*100)/100; };
+  const setEch=()=>{ const d=q('l_debut').value, j=+q('l_jours').value; if(d&&j>0) q('l_echeance').value=addD(d,j); autoT(); chipJ(); prev(); };
+  { const j0=+q('l_jours').value, tj=S.settings.tauxJour??1;
+    q('l_tauto').checked=L?(L.mode==='unique'&&Math.abs((+L.taux||0)-j0*tj)<0.01):(S.settings.tauxAuto??true);
+    if(!L&&q('l_tauto').checked&&v.taux==='') q('l_taux').value=Math.round(j0*tj*100)/100; }
+  q('l_tauto').addEventListener('change',()=>{ S.settings.tauxAuto=q('l_tauto').checked; save(); autoT(); prev(); });
+  q('l_tjour').addEventListener('input',()=>{ const x=+q('l_tjour').value; if(x>=0){ S.settings.tauxJour=x; save(); } autoT(); prev(); });
+  q('l_taux').addEventListener('input',()=>{ if(q('l_mode').value==='unique'&&q('l_tauto').checked){ q('l_tauto').checked=false; } });
   bg.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{ q('l_jours').value=b.dataset.j; setEch(); });
   q('l_jours').addEventListener('input',setEch);
-  q('l_echeance').addEventListener('change',e=>{ const d=q('l_debut').value; if(d&&e.target.value) q('l_jours').value=Math.max(0,daysBetween(d,e.target.value)); chipJ(); });
+  q('l_echeance').addEventListener('change',e=>{ const d=q('l_debut').value; if(d&&e.target.value) q('l_jours').value=Math.max(0,daysBetween(d,e.target.value)); autoT(); chipJ(); prev(); });
   q('l_debut').addEventListener('change',e=>{ if(!e.target.value) return; q('l_premiere').value=addM(e.target.value,1); setEch(); });
   chipJ();
   const drawGage=()=>{ q('gage').innerHTML=v.gage.map((g,i)=>`<div class="card" style="padding:10px;margin-bottom:8px">
