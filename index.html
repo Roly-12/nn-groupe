@@ -160,14 +160,9 @@
   #lock .pad button{height:72px;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-size:26px;font-weight:600}
   #lock .err{min-height:20px;font-size:14px;color:#FECACA}
 
-  /* Impression */
+  /* Documents (impression et PDF) */
   #print{display:none}
-  @media print{
-    @page{margin:12mm}
-    body{background:#fff}
-    #app,nav.tabs,.sheet-bg,.fab,.toast,#lock{display:none!important}
-    #print{display:block;color:#000;font-size:12px}
-    #print .pd{font-family:Arial,Helvetica,sans-serif;color:#1B1F2A;font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .pd{background:#fff;font-family:Arial,Helvetica,sans-serif;color:#1B1F2A;font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .pd-h{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px}
     .pd-logo{display:flex;flex-direction:column;align-items:center;width:80px}.pd-logo img{width:50px;height:50px}.pd-logo b{font-size:9px;color:#12284C;margin-top:2px}
     .pd-r{text-align:right}.pd-r b{display:block;font-size:11px;color:#12284C}.pd-r span{font-size:9px;color:#666}
@@ -191,6 +186,11 @@
     .pd-u{display:inline-block;border-bottom:1px solid #777;font-weight:600;padding:0 3px}
     .pd-k{width:100%;border-collapse:collapse;margin:6px 0 4px}.pd-k td{border-bottom:1px solid #ddd;padding:6px 5px;font-size:9.5px;color:#555;width:22%}.pd-k td b{font-size:11px;color:#12284C}.pd-k td:nth-child(even){width:28%}
     .pd-foot{border-top:1px solid #ccc;margin-top:18px;padding-top:5px;font-size:8.5px;color:#666;display:flex;justify-content:space-between;gap:10px}
+  @media print{
+    @page{margin:12mm}
+    body{background:#fff}
+    #app,nav.tabs,.sheet-bg,.fab,.toast,#lock{display:none!important}
+    #print{display:block;color:#000;font-size:12px}
   }
 </style>
 </head>
@@ -1390,10 +1390,56 @@ function receiptCanvas(r){
   x.font=`19px ${font}`; x.fillText(companyLine(),W/2,H-30); x.textAlign='left';
   return c;
 }
-function printDoc(html,title,landscape){
+function printNow(html,title,landscape){
   $('#print').innerHTML=html; const t=document.title; if(title) document.title=title;
   const ps=document.createElement('style'); ps.textContent=`@page{size:A4 ${landscape?'landscape':'portrait'};margin:12mm}`; document.head.appendChild(ps);
   setTimeout(()=>{ window.print(); document.title=t; setTimeout(()=>ps.remove(),500); },100);
+}
+function loadLib(src,g){ return window[g]?Promise.resolve():new Promise((ok,ko)=>{ const x=document.createElement('script'); x.src=src; x.onload=ok; x.onerror=()=>{ x.remove(); ko(new Error('load')); }; document.head.appendChild(x); }); }
+// Fabrique un vrai fichier PDF A4 (fonctionne aussi dans l’application installée sur iPhone, où l’impression est bloquée)
+async function makePdf(html,landscape){
+  await loadLib('pdf.js','PDFLIB');
+  const {jsPDF,html2canvas}=PDFLIB, pw=landscape?297:210, ph=landscape?210:297, m=10, cw=pw-2*m, chh=ph-2*m, sc=3.78, PX=Math.round(cw*sc), pagePx=chh*sc;
+  const wrap=document.createElement('div'); wrap.style.cssText=`position:absolute;left:-30000px;top:0;width:${PX}px;background:#fff`;
+  wrap.innerHTML=html; document.body.appendChild(wrap);
+  try{
+    await Promise.all([...wrap.querySelectorAll('img')].map(i=>i.complete?0:new Promise(r=>{ i.onload=i.onerror=r; })));
+    const doc=new jsPDF({orientation:landscape?'l':'p',unit:'mm',format:'a4',compress:true}); let n=0;
+    for(const block of [...wrap.children].filter(e=>e.classList.contains('pd'))){
+      const top0=block.getBoundingClientRect().top, H=block.offsetHeight;
+      const cuts=[...block.querySelectorAll('tr,.pd-f,.pd-tot,.pd-g,.pd-chk,.pd-sec,.pd-bar,.pd-cbar,.pd-note,.pd-cut,p,h5,table,.pd-sig')].map(e=>e.getBoundingClientRect().bottom-top0).filter(v=>v>0).sort((a,b)=>a-b);
+      const cv=await html2canvas(block,{scale:2,backgroundColor:'#ffffff',logging:false,useCORS:true,windowWidth:PX+40});
+      const k=cv.height/H; let y=0;
+      while(y<H-2){
+        let end=Math.min(H,y+pagePx);
+        if(end<H){ const c=cuts.filter(v=>v>y+pagePx*0.4&&v<=end+0.5); if(c.length) end=c[c.length-1]; }
+        const hh=Math.max(1,Math.round((end-y)*k)), pc=document.createElement('canvas'); pc.width=cv.width; pc.height=hh;
+        const cx=pc.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,pc.width,hh); cx.drawImage(cv,0,Math.round(y*k),cv.width,hh,0,0,cv.width,hh);
+        if(n++) doc.addPage('a4',landscape?'l':'p');
+        doc.addImage(pc.toDataURL('image/jpeg',0.9),'JPEG',m,m,cw,(end-y)/sc);
+        y=end;
+      }
+    }
+    return {blob:doc.output('blob'),pages:n};
+  } finally { wrap.remove(); }
+}
+async function printDoc(html,title,landscape){
+  title=title||'Document';
+  const name=title.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w -]+/g,' ').trim().replace(/\s+/g,'-')+'.pdf';
+  const bg=sheet(`<h3>${esc(title)}</h3><div class="preview" id="pdfst">Préparation du PDF…</div><div id="pdfbt"></div>
+    <button class="btn ghost" id="pdfpr">Imprimer directement (ordinateur)</button><button class="btn ghost" data-act="close">Fermer</button>`);
+  bg.querySelector('#pdfpr').onclick=()=>printNow(html,title,landscape);
+  try{
+    const {blob,pages}=await makePdf(html,landscape), file=new File([blob],name,{type:'application/pdf'}), url=URL.createObjectURL(blob);
+    bg.querySelector('#pdfst').innerHTML=`PDF prêt : <b>${esc(name)}</b> (${pages} page${pages>1?'s':''}).<br>Partagez-le (WhatsApp, e-mail), enregistrez-le dans Fichiers ou imprimez-le depuis le menu Partager.`;
+    const canShare=!!(navigator.canShare&&navigator.canShare({files:[file]}));
+    bg.querySelector('#pdfbt').innerHTML=`${canShare?`<button class="btn" id="pdfsh">${svg('receipt',18)} Partager / enregistrer / imprimer</button>`:''}
+      <a class="btn ${canShare?'ghost':''}" href="${url}" target="_blank" rel="noopener">Ouvrir le PDF</a>
+      <a class="btn ghost" href="${url}" download="${esc(name)}">Télécharger</a>`;
+    if(canShare) bg.querySelector('#pdfsh').onclick=async()=>{ try{ await navigator.share({files:[file],title}); }catch(e){ if(e.name!=='AbortError') toast('Partage impossible : utilisez « Télécharger »'); } };
+  }catch(e){
+    bg.querySelector('#pdfst').innerHTML=e.message==='load'?'Le module PDF n’a pas pu être chargé (ouvrez l’application une fois avec Internet).':'Impossible de créer le PDF : '+esc(e.message||e);
+  }
 }
 function showReceipt(r,opt={}){
   let file=null;
