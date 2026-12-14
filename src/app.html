@@ -160,6 +160,20 @@
   #lock .pad{display:grid;grid-template-columns:repeat(3,72px);gap:14px}
   #lock .pad button{height:72px;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-size:26px;font-weight:600}
   #lock .err{min-height:20px;font-size:14px;color:#FECACA}
+  #lock .pad button:disabled{opacity:.35}
+  #cover{position:fixed;inset:0;z-index:99;background:linear-gradient(160deg,#022F58,#0B4F45);display:grid;place-items:center}
+  #cover img{width:90px;height:90px;border-radius:22px;background:#fff}
+  .pbar{height:10px;border-radius:9px;background:var(--line);overflow:hidden;position:relative;margin-top:8px}
+  .pbar i{display:block;height:100%;border-radius:9px}
+  .pbar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:#1B1F2A;opacity:.55}
+  .warnbox{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.45;margin-bottom:12px;font-weight:600}
+  .wa{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:#25D366;color:#fff}
+  .thumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .thumbs button{aspect-ratio:1;border-radius:12px;overflow:hidden;background:var(--line);position:relative;padding:0}
+  .thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+  .thumbs span{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:3px 4px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .thumbs .miss{background:repeating-linear-gradient(45deg,#eee 0 8px,#f7f7f7 8px 16px)}
+  .thumbs .add{display:grid;place-items:center;border:2px dashed var(--line);background:#fff;color:var(--muted);font-size:13px;font-weight:600;text-align:center;padding:6px}
 
   /* Documents (impression et PDF) */
   #print{display:none}
@@ -296,6 +310,11 @@ const FILIALES=[
       {id:'annuaire', label:'Annuaire', type:'collection', icon:'user', item:'contact', badge:'filiale',
         fields:[{k:'nom',l:'Nom'},{k:'poste',l:'Poste'},{k:'filiale',l:'Filiale',t:'select',o:FIL_NAMES},{k:'tel',l:'Téléphone',t:'tel'},{k:'email',l:'E-mail',t:'email'}],
         seed:[]},
+      {id:'caisse', label:'Caisse', type:'caisse'},
+      {id:'objectifs', label:'Objectifs', type:'objectifs'},
+      {id:'journal', label:'Journal', type:'journal'},
+      {id:'corbeille', label:'Corbeille', type:'trash'},
+      {id:'export', label:'Export Excel', type:'export'},
       {id:'reglages', label:'Réglages', type:'settings'},
     ]},
 
@@ -316,6 +335,7 @@ const FILIALES=[
         extra:x=>clientLoansHTML(x),
         seed:[{nom:'Client exemple',tel:'',piece:'CNI',pieceNum:'',adresse:'',profession:'Commerçant'}]},
       {id:'suiviclients', label:'Suivi clients', type:'clistats'},
+      {id:'charges', label:'Charges', type:'charges'},
       {id:'bilans', label:'Bilans', type:'invbilan'},
       {id:'simulateur', label:'Simulateur', type:'simulator'},
       {id:'portefeuille', label:'Portefeuille', type:'collection', icon:'invest', item:'actif', right:'montant',
@@ -339,6 +359,7 @@ const FILIALES=[
           {k:'profession',l:'Profession'},{k:'adresse',l:'Demeurant à'},{k:'pieceNum',l:'Pièce d’identité n°'}],
         extra:x=>agentContratsHTML(x), seed:[]},
       {id:'operations', label:'Opérations', type:'capops'},
+      {id:'charges', label:'Charges', type:'charges'},
       {id:'bilans', label:'Bilans', type:'capbilan'},
       {id:'modele', label:'Modèle', type:'capmodel'},
       {id:'transactions', label:'Autres opérations', type:'collection', icon:'swap', item:'opération', badge:'sens', right:'montant',
@@ -349,75 +370,46 @@ const FILIALES=[
       {id:'contact', label:'Contact', type:'contact'},
     ]},
 
-  { id:'nntrans', code:'TRA', name:'N&N Transport', short:'Transport', color:'#D9601F', icon:'transport', tagline:'Transport & logistique',
-    kpis:[{l:'Missions planifiées',c:d=>d.missions.filter(x=>x.statut==='Planifiée').length},{l:'Véhicules disponibles',c:d=>d.flotte.filter(x=>x.etat==='Disponible').length},
-          {l:'Recettes du mois',c:()=>flux(F_('nntrans'),curYM()).inc,f:'money'},{l:'Dépenses du mois',c:()=>flux(F_('nntrans'),curYM()).exp,f:'money'}],
-    bilan:{inc:[{c:'missions',l:'Missions encaissées',amt:'prix',when:x=>x.paiement==='Payé'}],exp:[{c:'depenses',l:'Dépenses'}]},
-    alerts:()=>{
-      const d=S.data.nntrans, t=todayISO(), lim=addD(t,30), out=[];
-      d.flotte.forEach(v=>[['assurance','Assurance'],['visite','Visite technique']].forEach(([k,l])=>{ if(v[k]&&v[k]<=lim)
-        out.push({red:v[k]<t,t:`${l} — ${v.immat}`,s:v[k]<t?'Expirée depuis le '+fdate(v[k]):'Expire le '+fdate(v[k]),go:['nntrans','flotte']}); }));
-      d.chauffeurs.forEach(c=>{ if(c.validite&&c.validite<=lim) out.push({red:c.validite<t,t:'Permis — '+c.nom,s:(c.validite<t?'Expiré depuis le ':'Expire le ')+fdate(c.validite),go:['nntrans','chauffeurs']}); });
-      const imp=d.missions.filter(m=>m.statut==='Livrée'&&m.paiement!=='Payé');
-      if(imp.length) out.push({t:imp.length+' mission(s) livrée(s) non payée(s)',s:money(sum(imp,'prix'))+' à encaisser',go:['nntrans','missions']});
-      return out; },
+  { id:'nntrans', code:'TRA', name:'N&N Transport', short:'Transport', color:'#D9601F', icon:'transport', tagline:'Taxi-motos : chauffeurs, versements & flotte',
     menus:[
-      {id:'tdb', label:'Tableau de bord', type:'dashboard', recent:'missions'},
-      {id:'missions', label:'Missions', type:'collection', icon:'transport', item:'mission', badge:'statut', right:'prix',
-        title:x=>`${x.depart||'?'} → ${x.arrivee||'?'}`, sub:x=>[x.client,fdate(x.date),x.paiement].filter(v=>v&&v!=='—').join(' · '),
-        fields:[{k:'client',l:'Client'},{k:'depart',l:'Départ'},{k:'arrivee',l:'Arrivée'},{k:'date',l:'Date',t:'date'},{k:'marchandise',l:'Marchandise / Passagers'},
-          {k:'vehicule',l:'Véhicule',t:'select',o:opts('nntrans','flotte','immat'),free:1},{k:'chauffeur',l:'Chauffeur',t:'select',o:opts('nntrans','chauffeurs','nom'),free:1},
-          {k:'prix',l:'Prix',t:'money'},{k:'paiement',l:'Paiement',t:'select',o:['Non payé','Payé']},{k:'statut',l:'Statut',t:'select',o:['Planifiée','En cours','Livrée','Annulée']}],
-        receipt:{title:'Reçu de transport',when:x=>x.paiement==='Payé',amt:'prix',from:x=>x.client||'—',lines:x=>[['Trajet',`${x.depart} → ${x.arrivee}`],['Date du transport',fdate(x.date)],['Marchandise',x.marchandise],['Véhicule',x.vehicule]]},
-        seed:[]},
-      {id:'depenses', label:'Dépenses', type:'collection', icon:'fuel', item:'dépense', badge:'categorie', right:'montant',
-        title:x=>x.categorie+(x.vehicule?' — '+x.vehicule:''),
-        fields:[{k:'categorie',l:'Catégorie',t:'select',o:['Carburant','Entretien / Réparation','Péage','Salaire','Assurance','Taxes','Autre']},{k:'vehicule',l:'Véhicule',t:'select',o:opts('nntrans','flotte','immat'),free:1},
-          {k:'montant',l:'Montant',t:'money'},{k:'date',l:'Date',t:'date'},{k:'note',l:'Note'}],
-        seed:[]},
-      {id:'flotte', label:'Flotte', type:'collection', icon:'key', item:'véhicule', badge:'etat',
-        fields:[{k:'immat',l:'Immatriculation'},{k:'type',l:'Type',t:'select',o:['Camion','Camionnette','Bus','Minibus','Voiture','Moto','Tricycle']},{k:'marque',l:'Marque / Modèle'},
-          {k:'etat',l:'État',t:'select',o:['Disponible','En mission','En maintenance','Hors service']},{k:'assurance',l:'Fin d’assurance',t:'date',noDefault:1},{k:'visite',l:'Prochaine visite technique',t:'date',noDefault:1}],
-        seed:[]},
-      {id:'chauffeurs', label:'Chauffeurs', type:'collection', icon:'user', item:'chauffeur', badge:'permis',
-        fields:[{k:'nom',l:'Nom'},{k:'tel',l:'Téléphone',t:'tel'},{k:'permis',l:'Catégorie de permis',t:'select',o:['B','C','CE','D','A']},{k:'validite',l:'Validité du permis',t:'date',noDefault:1}],
-        seed:[]},
-      {id:'bilan', label:'Bilan', type:'bilan'},
+      {id:'tdb', label:'Tableau de bord', type:'tmdash'},
+      {id:'suivi', label:'Suivi du jour', type:'tmjour'},
+      {id:'contrats', label:'Contrats', type:'tmcontrats'},
+      {id:'versements', label:'Versements', type:'tmvers'},
+      {id:'motos', label:'Motos', type:'collection', icon:'transport', item:'moto', badge:'etat', title:x=>(x.immat||'Moto sans immatriculation')+(x.marque?' — '+x.marque:''),
+        sub:x=>{ const C=S.tm.contrats.find(c=>c.motoId===x.id&&tmActif(c)); return [x.site,C?'Chauffeur : '+tmChauffeur(C).nom:'Sans chauffeur'].filter(Boolean).join(' · '); },
+        fields:[{k:'immat',l:'Immatriculation'},{k:'marque',l:'Marque / modèle'},{k:'couleur',l:'Couleur'},{k:'chassis',l:'N° de châssis'},{k:'site',l:'Site',t:'select',o:()=>SITES},
+          {k:'etat',l:'État',t:'select',o:['En service','Disponible','En panne','Au garage','Volée','Vendue']},{k:'achat',l:'Date d’achat',t:'date',noDefault:1},{k:'prix',l:'Prix d’achat',t:'money'},
+          {k:'assurance',l:'Fin de l’assurance',t:'date',noDefault:1},{k:'vignette',l:'Fin de la vignette / carte grise',t:'date',noDefault:1}],
+        extra:x=>motoHTML(x), seed:[]},
+      {id:'chauffeurs', label:'Chauffeurs', type:'collection', icon:'user', item:'chauffeur', sub:x=>[x.tel,x.site].filter(Boolean).join(' · '),
+        right:x=>{ const C=S.tm.contrats.find(c=>c.chauffeurId===x.id&&tmActif(c)); return C?tmState(C).statut:''; },
+        fields:[{k:'nom',l:'Nom et prénoms'},{k:'tel',l:'Téléphone',t:'tel'},{k:'adresse',l:'Adresse / quartier'},{k:'pieceNum',l:'N° de la pièce d’identité'},{k:'permis',l:'N° du permis'},
+          {k:'validite',l:'Validité du permis',t:'date',noDefault:1},{k:'garant',l:'Garant (nom)'},{k:'garantTel',l:'Téléphone du garant',t:'tel'},{k:'site',l:'Site',t:'select',o:()=>SITES}],
+        extra:x=>chauffeurHTML(x), seed:[]},
+      {id:'charges', label:'Charges', type:'charges'},
+      {id:'bilans', label:'Bilans', type:'bilan'},
       {id:'contact', label:'Contact', type:'contact'},
     ]},
 
-  { id:'nnimmo', code:'IMM', name:'N&N Immobilier', short:'Immobilier', color:'#7A3FB0', icon:'immo', tagline:'Vente, location & gestion de biens',
-    kpis:[{l:'Biens disponibles',c:d=>d.biens.filter(x=>x.statut==='Disponible').length},{l:'Locataires actifs',c:d=>d.locataires.filter(x=>x.statut!=='Parti').length},
-          {l:'Loyers encaissés ce mois',c:()=>sum(S.data.nnimmo.loyers.filter(x=>x.periode===curYM()),'montant'),f:'money'},{l:'Loyers impayés ce mois',c:()=>impayes().length,red:1}],
-    bilan:{inc:[{c:'loyers',l:'Loyers encaissés'},{c:'ventes',l:'Ventes & commissions'}],exp:[{c:'depenses',l:'Dépenses'}]},
-    alerts:()=>impayes().map(l=>({red:l.retard,t:'Loyer impayé — '+l.nom,s:[money(l.loyer),esc(l.bien||''),l.retard?'en retard depuis le '+l.jour+' '+MOIS[new Date().getMonth()]:'échéance le '+l.jour+' '+MOIS[new Date().getMonth()]].filter(Boolean).join(' · '),go:['nnimmo','loyers']})),
+  { id:'nnimmo', code:'IMM', name:'N&N Immobilier', short:'Immobilier', color:'#7A3FB0', icon:'immo', tagline:'Nos maisons et appartements en location',
     menus:[
-      {id:'tdb', label:'Tableau de bord', type:'dashboard', recent:'loyers'},
-      {id:'biens', label:'Biens', type:'collection', icon:'immo', item:'bien', badge:'statut', right:'prix', sub:x=>[x.offre,x.categorie,x.ville].filter(Boolean).join(' · '),
-        fields:[{k:'titre',l:'Titre'},{k:'offre',l:'Offre',t:'select',o:['Location','Vente']},{k:'categorie',l:'Catégorie',t:'select',o:['Appartement','Maison','Villa','Studio','Chambre','Terrain','Bureau','Magasin']},
-          {k:'statut',l:'Statut',t:'select',o:['Disponible','Loué','Réservé','Vendu']},{k:'ville',l:'Ville / Quartier'},{k:'surface',l:'Surface (m²)',t:'number'},{k:'prix',l:'Prix / Loyer',t:'money'},{k:'proprietaire',l:'Propriétaire'}],
-        seed:[]},
-      {id:'locataires', label:'Locataires', type:'collection', icon:'user', item:'locataire', badge:'statut', right:'loyer', sub:x=>[x.bien,x.tel].filter(Boolean).join(' · '),
-        fields:[{k:'nom',l:'Nom'},{k:'tel',l:'Téléphone',t:'tel'},{k:'bien',l:'Bien loué',t:'select',o:opts('nnimmo','biens','titre'),free:1},{k:'loyer',l:'Loyer mensuel',t:'money'},
-          {k:'caution',l:'Caution versée',t:'money'},{k:'jour',l:'Jour d’échéance (1-31)',t:'number',d:5},{k:'debut',l:'Début du bail',t:'date'},{k:'statut',l:'Statut',t:'select',o:['Actif','Parti']}],
-        extra:x=>tenantHTML(x), seed:[]},
-      {id:'loyers', label:'Loyers', type:'collection', icon:'coin', item:'loyer', right:'montant', title:x=>x.locataire, sub:x=>[fmtYM(x.periode),x.bien,x.mode].filter(Boolean).join(' · '),
-        fields:[{k:'locataire',l:'Locataire',t:'select',o:()=>S.data.nnimmo.locataires.filter(l=>l.statut!=='Parti').map(l=>l.nom),free:1,
-            fill:v=>{const l=S.data.nnimmo.locataires.find(z=>z.nom===v); return l?{montant:l.loyer,bien:l.bien}:{}}},
-          {k:'periode',l:'Mois payé',t:'month'},{k:'montant',l:'Montant',t:'money'},{k:'date',l:'Date du paiement',t:'date'},{k:'bien',l:'Bien'},{k:'mode',l:'Mode',t:'select',o:MODES_PAY}],
-        receipt:{title:'Quittance de loyer',from:x=>x.locataire,lines:x=>[['Bien',x.bien],['Période',fmtYM(x.periode)],['Mode de paiement',x.mode]]},
-        seed:[]},
-      {id:'ventes', label:'Ventes', type:'collection', icon:'hand', item:'vente', right:'montant', title:x=>x.bien, sub:x=>[x.acheteur,fdate(x.date)].join(' · '),
-        fields:[{k:'bien',l:'Bien',t:'select',o:opts('nnimmo','biens','titre'),free:1},{k:'acheteur',l:'Acheteur'},{k:'montant',l:'Montant encaissé (prix ou commission)',t:'money'},{k:'date',l:'Date',t:'date'},{k:'mode',l:'Mode',t:'select',o:MODES_PAY}],
-        receipt:{title:'Reçu de vente',from:x=>x.acheteur,lines:x=>[['Bien',x.bien],['Mode de paiement',x.mode]]},
-        seed:[]},
-      {id:'visites', label:'Visites', type:'collection', icon:'cal', item:'visite', badge:'heure', title:x=>x.bien, sub:x=>[x.client,fdate(x.date)].join(' · '),
-        fields:[{k:'bien',l:'Bien',t:'select',o:opts('nnimmo','biens','titre'),free:1},{k:'client',l:'Client'},{k:'tel',l:'Téléphone client',t:'tel'},{k:'date',l:'Date',t:'date'},{k:'heure',l:'Heure',t:'time'}],
-        seed:[]},
-      {id:'depenses', label:'Dépenses', type:'collection', icon:'fuel', item:'dépense', badge:'categorie', right:'montant', title:x=>x.libelle,
-        fields:[{k:'libelle',l:'Libellé'},{k:'categorie',l:'Catégorie',t:'select',o:['Travaux','Entretien','Charges','Taxes','Commission','Autre']},{k:'bien',l:'Bien',t:'select',o:opts('nnimmo','biens','titre'),free:1},{k:'montant',l:'Montant',t:'money'},{k:'date',l:'Date',t:'date'}],
-        seed:[]},
-      {id:'bilan', label:'Bilan', type:'bilan'},
+      {id:'tdb', label:'Tableau de bord', type:'imdash'},
+      {id:'loyers', label:'Loyers du mois', type:'imloyers'},
+      {id:'baux', label:'Baux', type:'imbaux'},
+      {id:'biens', label:'Biens', type:'collection', icon:'immo', item:'bien', title:x=>x.titre, right:x=>imBienOcc(x)?'Occupé':'Libre',
+        sub:x=>[x.categorie,x.adresse,x.site].filter(Boolean).join(' · '),
+        fields:[{k:'titre',l:'Nom du bien (ex. : Appartement A1 — Mpaka)'},{k:'categorie',l:'Type',t:'select',o:['Appartement','Maison','Studio','Chambre','Villa','Magasin','Bureau']},
+          {k:'site',l:'Ville',t:'select',o:()=>SITES},{k:'adresse',l:'Quartier / adresse'},{k:'pieces',l:'Nombre de pièces',t:'number'},{k:'loyer',l:'Loyer mensuel de référence',t:'money'},
+          {k:'compteurs',l:'N° compteurs (eau / électricité)'},{k:'notes',l:'Notes',t:'textarea'}],
+        extra:x=>bienHTML(x), seed:[]},
+      {id:'locataires', label:'Locataires', type:'collection', icon:'user', item:'locataire', sub:x=>[x.tel,x.profession].filter(Boolean).join(' · '),
+        right:x=>{ const B=S.im.baux.find(b=>b.locataireId===x.id&&imActif(b)); return B?imState(B).statut:''; },
+        fields:[{k:'nom',l:'Nom et prénoms'},{k:'tel',l:'Téléphone',t:'tel'},{k:'pieceNum',l:'N° de la pièce d’identité'},{k:'profession',l:'Profession / employeur'},
+          {k:'garant',l:'Garant (nom)'},{k:'garantTel',l:'Téléphone du garant',t:'tel'}],
+        extra:x=>locataireHTML(x), seed:[]},
+      {id:'charges', label:'Charges', type:'charges'},
+      {id:'bilans', label:'Bilans', type:'bilan'},
       {id:'contact', label:'Contact', type:'contact'},
     ]},
 ];
@@ -425,8 +417,11 @@ const F_=id=>FILIALES.find(f=>f.id===id);
 
 /* ===================== Données (enregistrées sur l'appareil) ===================== */
 const KEY='nngroup.v1';
+// locked : données pas encore déchiffrées (code PIN) · screen : écran de verrouillage affiché · dek : clé de chiffrement
+const LOCK={locked:false,screen:false,dek:null,legacy:null};
 let S=null;
-try{ S=JSON.parse(localStorage.getItem(KEY)||'null'); }catch(e){ S=null; }
+if(localStorage.getItem('nn.vault')) LOCK.locked=true;
+else { try{ S=JSON.parse(localStorage.getItem(KEY)||'null'); }catch(e){ S=null; } }
 function blank(withSeed){
   const s={v:2,settings:{currency:'FCFA',company:{adresse:'',tel:'',email:'',rccm:''},pin:'',lastBackup:''},data:{},contacts:{},seq:{},
     sim:{montant:100000,taux:20,tunit:'mois',duree:1,unite:'mois',mode:'unique',frais:0,assurance:0,debut:''},sims:[],inv:{loans:[],pays:[],convs:[],imv:[],transfers:[]},cap:{contrats:[],ops:[]},capsim:{...CAPSIM0}};
@@ -468,17 +463,31 @@ function migrate(s){
   s.inv.loans.forEach(L=>{ L.type??='simple'; L.site??=s.settings.site; L.litige??=''; L.gage??=[]; });
   // Ancien format des filiales
   s.data.groupe.actus.forEach(x=>{ if(typeof x.filiale==='string') x.filiale=x.filiale.replace(/^NS |^NN /,'N&N '); });
-  s.data.nntrans.missions.forEach(x=>{ x.paiement??='Non payé'; });
-  s.data.nnimmo.biens.forEach(x=>{ x.statut??='Disponible'; });
-  s.v=2; return s;
+  oldTransImmo(s);
+  s.log??=[]; s.trash??=[]; s.photos??=[]; s.charges??=[];
+  s.caisse??={}; s.caisse.mvts??=[]; s.caisse.arretes??=[];
+  s.tm??={}; s.tm.contrats??=[]; s.tm.vers??=[];
+  s.im??={}; s.im.baux??=[]; s.im.loyers??=[];
+  s.cfg=cfgMerge(s.cfg||{}, s.settings);
+  s.v=3; return s;
 }
-if(!S){ S=blank(true); seedInv(S); seedCap(S); } S=migrate(S);
-function save(){
-  try{ localStorage.setItem(KEY,JSON.stringify(S)); }
+if(!LOCK.locked){
+  const noseed=!!localStorage.getItem('nn.noseed');
+  if(!S){ S=blank(!noseed); if(!noseed){ seedInv(S); seedCap(S); } }
+  S=migrate(S);
+  if(S.settings.pin){ LOCK.locked=true; LOCK.legacy=S; S=null; } // ancien code PIN : sera converti au déverrouillage
+}
+function persist(){
+  if(LOCK.locked) return;
+  try{ if(LOCK.dek) vaultWrite(); else localStorage.setItem(KEY,JSON.stringify(S)); }
   catch(e){ toast('Mémoire pleine : exportez une sauvegarde'); }
+}
+function save(){
+  if(LOCK.locked) return;
+  try{ auditDiff(); }catch(e){ console.error(e); }
+  persist();
   try{ syncSchedule(); }catch(e){}
 }
-save();
 try{ navigator.storage?.persist?.(); }catch(e){}
 
 function nextNum(prefix){
@@ -496,8 +505,12 @@ function go(fid,mid){ cur.f=fid; if(mid) cur.m[fid]=mid; cur.q=''; keepNav(); re
 
 const VIEWS={home:viewHome,consol:viewConsol,dashboard:viewDash,collection:viewCollection,contact:viewContact,settings:viewSettings,
   simulator:viewSim,bilan:viewBilan,invdash:viewInvDash,loans:viewLoans,payments:viewPays,invbilan:viewInvBilan,registre:viewRegistre,investors:viewInvestors,transfers:viewTransfers,interets:viewInterets,clistats:viewClientStats,
-  capdash:viewCapDash,capcontracts:viewCapContracts,capjour:viewCapJour,capops:viewCapOps,capbilan:viewCapBilan,capmodel:viewCapModel};
+  capdash:viewCapDash,capcontracts:viewCapContracts,capjour:viewCapJour,capops:viewCapOps,capbilan:viewCapBilan,capmodel:viewCapModel,
+  journal:viewJournal,trash:viewTrash,caisse:viewCaisse,objectifs:viewObjectifs,charges:viewCharges,export:viewExport,
+  tmdash:viewTmDash,tmjour:viewTmJour,tmcontrats:viewTmContrats,tmvers:viewTmVers,imdash:viewImDash,imloyers:viewImLoyers,imbaux:viewImBaux};
+const ACTM={}, bootHooks=[], NNM={}, FABM={};
 function render(){
+  if(LOCK.locked) return;
   const f=F(), m=M();
   document.documentElement.style.setProperty('--accent',f.color);
   $('meta[name=theme-color]').content=f.color;
@@ -509,7 +522,8 @@ function render(){
   $('.chip.on')?.scrollIntoView({inline:'center',block:'nearest'});
   document.querySelector('.fab')?.remove();
   const fab={collection:()=>openForm(f,m),loans:()=>loanForm(),payments:()=>payForm(),investors:()=>convForm(),transfers:()=>trForm(),capcontracts:()=>capForm(),capops:()=>capOpForm('Versement'),capjour:()=>capOpForm('Versement',null,cur.kd||todayISO())}[m.type];
-  if(fab){ const b=document.createElement('button'); b.className='fab'; b.innerHTML=svg('plus',26); b.setAttribute('aria-label','Ajouter'); b.onclick=fab; document.body.appendChild(b); }
+  const fab2=fab||(FABM[m.type]&&(()=>FABM[m.type](f,m)));
+  if(fab2){ const b=document.createElement('button'); b.className='fab'; b.innerHTML=svg('plus',26); b.setAttribute('aria-label','Ajouter'); b.onclick=fab2; document.body.appendChild(b); }
   const q=$('#q'); if(q&&cur.q){ q.value=cur.q; filterList(); }
   if(m.type==='simulator') simUpdate();
   if(m.type==='capmodel') capSimUpdate();
@@ -517,7 +531,7 @@ function render(){
 }
 document.addEventListener('click',e=>{
   const g=e.target.closest('[data-go]'); if(g){ const [a,b]=g.dataset.go.split('|'); closeAll(); go(a,b); return; }
-  const a=e.target.closest('[data-act]'); if(a){ const fn=ACT[a.dataset.act]||ACT2[a.dataset.act]||ACT3[a.dataset.act]||ACT4[a.dataset.act]; if(fn) fn(a.dataset.arg,a); }
+  const a=e.target.closest('[data-act]'); if(a){ const fn=ACT[a.dataset.act]||ACT2[a.dataset.act]||ACT3[a.dataset.act]||ACT4[a.dataset.act]||ACTM[a.dataset.act]; if(fn) fn(a.dataset.arg,a); }
 });
 
 /* ===================== Vues générales ===================== */
@@ -543,6 +557,7 @@ function viewHome(){
   <div class="sub-grid">${subs.map(x=>{ const fl=flux(x,ym);
     return `<button class="card tile" data-go="${x.id}"><div class="ic" style="background:${x.color}">${svg(x.icon)}</div>
       <div><b>${esc(x.name)}</b><br><span>${money(fl.inc)}</span></div></button>`}).join('')}</div>
+  ${homeObjHTML()}
   ${sinceGroupHTML()}
   <button class="btn ghost" data-go="groupe|bilan">Voir le bilan du groupe</button>
   <h2 class="sec">Dernières actualités</h2>
@@ -598,8 +613,10 @@ function viewContact(f){
 
 /* ===================== Flux & bilans ===================== */
 function flux(f,prefix){
-  if(f.id==='nsinv') return invFlux(prefix);
-  if(f.id==='nncap') return capFlux(prefix);
+  if(f.id==='nsinv') return chargesAdd(f.id,prefix,invFlux(prefix));
+  if(f.id==='nncap') return chargesAdd(f.id,prefix,capFlux(prefix));
+  if(f.id==='nntrans') return chargesAdd(f.id,prefix,tmFlux(prefix));
+  if(f.id==='nnimmo') return chargesAdd(f.id,prefix,imFlux(prefix));
   if(!f.bilan) return {inc:0,exp:0,parts:[]};
   const calc=src=>S.data[f.id][src.c].filter(x=>(x[src.date||'date']||'').startsWith(prefix)&&(!src.when||src.when(x))).reduce((s,x)=>s+(+x[src.amt||'montant']||0),0);
   const parts=[...f.bilan.inc.map(src=>({l:src.l,v:calc(src),s:1})),...f.bilan.exp.map(src=>({l:src.l,v:calc(src),s:-1}))];
@@ -637,7 +654,7 @@ function viewBilan(f){
   <div class="card">${fl.parts.map(x=>`<div class="row"><span>${esc(x.l)}</span><b class="${x.s<0?'neg':''}">${x.s<0&&x.v?'− ':''}${money(x.v)}</b></div>`).join('')}</div>
   ${cur.bt==='an'?`<h2 class="sec">Mois par mois</h2>${yearTable(ym=>{const x=flux(f,ym);return {inc:x.inc,exp:x.exp,res:x.inc-x.exp}},
     [{k:'inc',l:'Recettes'},{k:'exp',l:'Dépenses'},{k:'res',l:'Résultat',cls:v=>v<0?'neg':''}])}`:''}
-  <button class="btn ghost" data-act="printBilan" data-arg="${f.id}">Imprimer / PDF</button>`;
+  <div class="btn2"><button class="btn ghost" data-act="printBilan" data-arg="${f.id}">Imprimer / PDF</button><button class="btn ghost" data-act="xlsxBilans" data-arg="${(prefixNow()).slice(0,4)}">Excel (année)</button></div>`;
 }
 function viewConsol(){
   const p=prefixNow(), subs=FILIALES.filter(x=>x.id!=='groupe');
@@ -647,12 +664,12 @@ function viewConsol(){
   ${kpiHTML([{l:'Encaissements du groupe',v:ti,f:'money'},{l:'Décaissements du groupe',v:te,f:'money'}])}
   <div class="card kpi" style="margin-top:10px"><div class="l">Solde de ${periodLabel()}</div><div class="v" style="color:${ti-te<0?'var(--red)':'var(--ok)'}">${money(ti-te)}</div></div>
   <h2 class="sec">Par filiale</h2>
-  <div class="list">${rows.map(r=>`<button class="card item" data-go="${r.f.id}|${['nsinv','nncap'].includes(r.f.id)?'bilans':'bilan'}"><div class="ic" style="background:${r.f.color};color:#fff">${svg(r.f.icon,20)}</div>
+  <div class="list">${rows.map(r=>`<button class="card item" data-go="${r.f.id}|bilans"><div class="ic" style="background:${r.f.color};color:#fff">${svg(r.f.icon,20)}</div>
     <div class="tx"><div class="t">${esc(r.f.name)}</div><div class="s">+ ${money(r.inc)} · − ${money(r.exp)}</div></div>
     <div class="r ${r.inc-r.exp<0?'neg':'pos'}">${money(r.inc-r.exp)}</div></button>`).join('')}</div>
   ${cur.bt==='an'?`<h2 class="sec">Mois par mois (groupe)</h2>${yearTable(ym=>{let i=0,e=0;subs.forEach(x=>{const fl=flux(x,ym);i+=fl.inc;e+=fl.exp});return {inc:i,exp:e,res:i-e}},
     [{k:'inc',l:'Encaissé'},{k:'exp',l:'Décaissé'},{k:'res',l:'Solde',cls:v=>v<0?'neg':''}])}`:''}
-  <button class="btn ghost" data-act="printBilan" data-arg="groupe">Imprimer / PDF</button>`;
+  <div class="btn2"><button class="btn ghost" data-act="printBilan" data-arg="groupe">Imprimer / PDF</button><button class="btn ghost" data-act="xlsxBilans" data-arg="${(prefixNow()).slice(0,4)}">Excel (année)</button></div>`;
 }
 
 /* ===================== Réglages, sauvegarde, verrou ===================== */
@@ -668,10 +685,12 @@ function viewSettings(){
   <h2 class="sec">Site de ce téléphone</h2>
   <div class="card"><div class="field" style="margin:0"><select aria-label="Site" onchange="NN.setSite(this.value)">${SITES.map(x=>`<option ${x===S.settings.site?'selected':''}>${x}</option>`).join('')}</select></div>
     <p style="font-size:13px;color:var(--muted);margin:8px 2px 0">Site proposé par défaut pour les nouveaux prêts et apports.</p></div>
-  <h2 class="sec">Sécurité</h2>
-  <div class="card" style="font-size:14px">${S.settings.pin?'Un code PIN protège l’ouverture de l’application.':'Aucun code PIN. Toute personne qui a le téléphone peut ouvrir l’application.'}</div>
-  <button class="btn ghost" data-act="setPin">${S.settings.pin?'Changer le code PIN':'Définir un code PIN'}</button>
-  ${S.settings.pin?'<button class="btn danger" data-act="removePin">Retirer le code PIN</button>':''}
+  <h2 class="sec">Règles de gestion</h2>
+  ${gestionSettingsHTML()}
+  <h2 class="sec">Votre nom</h2>
+  <div class="card"><div class="field" style="margin:0"><label for="me">Nom affiché dans le journal et pour les autres utilisateurs</label><input id="me" type="text" value="${esc(localStorage.getItem('nn.me')||'')}" placeholder="${esc(meName())}" onchange="NN.setMe(this.value)"></div></div>
+  <h2 class="sec">Code PIN et sécurité</h2>
+  ${pinSettingsHTML()}
   <h2 class="sec">Sauvegarde des données</h2>
   <div class="card" style="font-size:14px;line-height:1.5">Les données sont enregistrées uniquement sur ce téléphone, et l’application fonctionne sans Internet.
     Exportez régulièrement une sauvegarde (fichier .json) et gardez-la en lieu sûr (WhatsApp, e-mail, Google Drive…). Elle permet de tout récupérer sur un autre téléphone.<br>
@@ -686,30 +705,18 @@ function viewSettings(){
   <button class="btn danger" data-act="wipe">Effacer toutes les données</button>`;
 }
 const hashPin=s=>{let h=5381; for(const ch of 'nn:'+s) h=((h*33)^ch.charCodeAt(0))>>>0; return h.toString(36);};
-function showLock(){
-  if(!S.settings.pin) return;
-  const el=document.createElement('div'); el.id='lock'; let v='';
-  const draw=(err)=>{ el.innerHTML=`<img src="${LOGO}" alt=""><b style="font-size:18px">N&amp;N Groupe</b><div>Entrez votre code PIN</div>
-    <div class="dots">${[0,1,2,3].map(i=>`<i class="${i<v.length?'f':''}"></i>`).join('')}</div><div class="err">${err||''}</div>
-    <div class="pad">${[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(k=>k===''?'<span></span>':`<button data-k="${k}">${k}</button>`).join('')}</div>`; };
-  draw(); document.body.appendChild(el);
-  el.addEventListener('click',e=>{ const b=e.target.closest('[data-k]'); if(!b) return; const k=b.dataset.k;
-    if(k==='⌫') v=v.slice(0,-1); else if(v.length<4) v+=k;
-    if(v.length===4){ if(hashPin(v)===S.settings.pin){ el.remove(); return; } v=''; draw('Code incorrect'); return; }
-    draw(); });
-}
 
 /* ===================== Fiches & formulaires génériques ===================== */
 function sheet(html){
   const bg=document.createElement('div'); bg.className='sheet-bg';
   bg.innerHTML=`<div class="sheet" role="dialog"><button class="sh-x" aria-label="Fermer">✕</button><div class="grab"></div>${html}</div>`;
   let dirty=false; bg.addEventListener('input',()=>{ dirty=true; });
-  const shut=()=>{ if(dirty&&bg.querySelector('#ok')&&!confirm('Fermer sans enregistrer les modifications ?')) return; bg.remove(); };
+  const shut=()=>{ if(dirty&&bg.querySelector('#ok')&&!confirm('Fermer sans enregistrer les modifications ?')) return; bg.remove(); presenceAfterClose(); };
   bg.addEventListener('click',e=>{ if(e.target===bg) shut(); });
   bg.querySelector('.sh-x').onclick=shut; document.body.appendChild(bg); return bg;
 }
-function closeSheet(){ const a=document.querySelectorAll('.sheet-bg'); a[a.length-1]?.remove(); }
-function closeAll(){ document.querySelectorAll('.sheet-bg').forEach(x=>x.remove()); }
+function closeSheet(){ const a=document.querySelectorAll('.sheet-bg'); a[a.length-1]?.remove(); presenceAfterClose(); }
+function closeAll(){ document.querySelectorAll('.sheet-bg').forEach(x=>x.remove()); presenceAfterClose(); }
 function optList(fl){ return typeof fl.o==='function'?fl.o():fl.o; }
 function inputHTML(fl,v,prefix='f_'){
   const id=prefix+fl.k, val=esc(v??'');
@@ -733,7 +740,8 @@ function openForm(f,m,x){
     <button class="btn" id="ok">Enregistrer</button><button class="btn ghost" data-act="close">Annuler</button>`);
   m.fields.filter(fl=>fl.fill).forEach(fl=>{ bg.querySelector('#f_'+fl.k).addEventListener('change',e=>{
     const o=fl.fill(e.target.value); Object.entries(o).forEach(([k,v])=>{ const el=bg.querySelector('#f_'+k); if(el&&v!=null&&v!=='') el.value=v; }); }); });
-  bg.querySelector('#ok').onclick=()=>{
+  const _g=x?edGuard(bg,'data.'+f.id+'.'+m.id+'~'+x.id,'cet élément ('+m.item+')'):null;
+  bg.querySelector('#ok').onclick=()=>{if(!edConfirm(_g)) return; 
     const o=x||{id:uid(),cree:todayISO()};
     m.fields.forEach(fl=>o[fl.k]=readVal(fl,bg.querySelector('#f_'+fl.k)));
     const req=m.fields[0]; if(String(o[req.k]??'').trim()===''){ toast(`« ${req.l} » est obligatoire`); return; }
@@ -765,18 +773,6 @@ function editContact(fid){
   const c=S.contacts[fid], fields=[{k:'responsable',l:'Responsable'},{k:'adresse',l:'Adresse'},{k:'tel',l:'Téléphone',t:'tel'},{k:'email',l:'E-mail',t:'email'}];
   const bg=sheet(`<h3>Coordonnées</h3>${fields.map(fl=>fieldHTML(fl,c[fl.k])).join('')}<button class="btn" id="ok">Enregistrer</button><button class="btn ghost" data-act="close">Annuler</button>`);
   bg.querySelector('#ok').onclick=()=>{ fields.forEach(fl=>c[fl.k]=bg.querySelector('#f_'+fl.k).value.trim()); save(); closeSheet(); render(); toast('Enregistré'); };
-}
-
-/* ===================== Immobilier : impayés ===================== */
-function impayes(){
-  const ym=curYM(), day=new Date().getDate();
-  return S.data.nnimmo.locataires.filter(l=>l.statut!=='Parti'&&(!l.debut||l.debut.slice(0,7)<=ym))
-    .filter(l=>!S.data.nnimmo.loyers.some(p=>p.locataire===l.nom&&p.periode===ym))
-    .map(l=>({...l,jour:+l.jour||5,retard:day>(+l.jour||5)}));
-}
-function tenantHTML(l){
-  const pays=S.data.nnimmo.loyers.filter(p=>p.locataire===l.nom).sort((a,b)=>(b.periode||'').localeCompare(a.periode||''));
-  return `<h4>Loyers payés (${pays.length})</h4><div class="card">${pays.length?pays.slice(0,12).map(p=>`<div class="row"><span>${fmtYM(p.periode)}</span><b>${money(p.montant)}</b></div>`).join(''):'<div class="empty" style="padding:8px">Aucun loyer enregistré</div>'}</div>`;
 }
 
 /* ===================== N&N Investissements : calculs ===================== */
@@ -919,8 +915,10 @@ function viewInvDash(){
   <h2 class="sec">Situation au ${fdate(t)}</h2>
   ${kpiHTML([{l:'Clients',v:S.data.nsinv.clients.length},{l:'Prêts actifs',v:actifs.length},{l:'Capital prêté à récupérer',v:enc.encours,f:'money'},
     {l:'Total restant dû (avec intérêts)',v:actifs.reduce((s,x)=>s+x.st.reste,0),f:'money'},{l:'Encaissé ce mois (prêts)',v:ms.rembourse+ms.frais+ms.penal,f:'money'},{l:'Intérêts encaissés ce mois',v:ms.it,f:'money'},{l:'Intérêts à recevoir',v:actifs.reduce((s,x)=>s+loanInt(x.L).reste,0),f:'money'},
-    {l:'Montant en retard',v:late.reduce((s,x)=>s+x.st.retard,0),f:'money',red:1},{l:'Apports investisseurs en cours',v:sum(cs.map(x=>x.C),'montant'),f:'money'},
+    {l:'Montant en retard',v:late.reduce((s,x)=>s+x.st.retard,0),f:'money',red:1},{l:'Pénalités à encaisser',v:actifs.reduce((s,x)=>s+penInfo(x.L).du,0),f:'money',red:1},{l:'Apports investisseurs en cours',v:sum(cs.map(x=>x.C),'montant'),f:'money'},
     {l:'Dû aux investisseurs',v:cs.reduce((s,x)=>s+x.st.reste,0),f:'money'}])}
+  ${objHTML('nsinv')}
+  ${rappelsInvHTML()}
   ${alertsHTML(alerts)}
   ${sinceHTML(F_('nsinv'))}
   <h2 class="sec">Derniers paiements</h2>
@@ -937,7 +935,8 @@ function viewLoans(){
   return `${siteChips()}<input id="q" class="search" type="search" placeholder="Rechercher un client, un n° de prêt, un téléphone…" oninput="NN.filter(this.value)">
   <div class="filters">${F2.map(x=>`<button class="${cur.lf===x?'on':''}" data-act="lf" data-arg="${x}">${{Tous:'Tous',Actif:'Actifs','En retard':'En retard','En litige':'En litige',Soldé:'Soldés'}[x]}</button>`).join('')}</div>
   <div class="list" id="lst">${states.map(x=>loanItem(x.L,x.st)).join('')}</div>
-  <div class="card empty" id="emp" style="${states.length?'display:none':''}">Aucun prêt${cur.lf!=='Tous'?' dans ce filtre':''}.<br>Appuyez sur <b>+</b> pour enregistrer un prêt.</div>`;
+  <div class="card empty" id="emp" style="${states.length?'display:none':''}">Aucun prêt${cur.lf!=='Tous'?' dans ce filtre':''}.<br>Appuyez sur <b>+</b> pour enregistrer un prêt.</div>
+  ${states.length?'<button class="btn ghost" data-act="xlsxLoans">Exporter les prêts en Excel</button>':''}`;
 }
 function registreRows(site){
   return S.inv.loans.filter(L=>site==='Tous'||siteOf(L)===site).slice().sort((a,b)=>(a.debut||'').localeCompare(b.debut||'')||(a.cree||'').localeCompare(b.cree||''))
@@ -954,7 +953,8 @@ function viewRegistre(){
     <td>${num(r.st.reste)}</td><td>${fdate(loanEch(r.L))}</td><td style="text-align:left">${esc(r.gage)}</td><td class="st ${r.st.statut==='Soldé'?'pos':r.st.statut==='Actif'?'':'neg'}">${r.st.statut}</td></tr>`).join('')}
   <tr class="tot"><td colspan="4">TOTAL (${rows.length} prêts)</td><td>${num(tot.m)}</td><td>${num(tot.i)}</td><td>${num(tot.d)}</td><td>${num(tot.p)}</td><td>${num(tot.r)}</td><td colspan="3"></td></tr></tbody></table></div>
   <p style="font-size:12px;color:var(--muted);margin:6px 4px">Montants en ${esc(S.settings.currency)}. Touchez une ligne pour ouvrir la fiche.</p>
-  <button class="btn" data-act="regPrint">Imprimer le registre (PDF)</button>`;
+  <button class="btn" data-act="regPrint">Imprimer le registre (PDF)</button>
+  <button class="btn ghost" data-act="xlsxLoans">Exporter le registre en Excel</button>`;
 }
 function payItem(p){
   const L=loanById(p.loanId), c=L?clientOf(L):{nom:'—'}, out=p.type==='Décaissement';
@@ -974,7 +974,8 @@ function viewPays(){
   <h2 class="sec">${list.length} opération(s)${cur.pm?' — '+fmtYM(cur.pm):''}</h2>
   <input id="q" class="search" type="search" placeholder="Rechercher un client, un n° de reçu…" oninput="NN.filter(this.value)">
   <div class="list" id="lst">${list.map(payItem).join('')}</div>
-  <div class="card empty" id="emp" style="${list.length?'display:none':''}">Aucune opération.</div>`;
+  <div class="card empty" id="emp" style="${list.length?'display:none':''}">Aucune opération.</div>
+  ${list.length?'<button class="btn ghost" data-act="xlsxPays">Exporter les paiements en Excel</button>':''}`;
 }
 function convItem(C,st){
   st=st||convState(C);
@@ -1033,6 +1034,7 @@ function viewInvBilan(){
     <div class="row"><span>Sommes versées aux investisseurs</span><b class="neg">${money(s.verseInv)}</b></div>
     <div class="row"><span>Reste dû aux investisseurs (aujourd’hui)</span><b>${money(convs.reduce((a,x)=>a+x.reste,0))}</b></div>
     <div class="row"><span>Frais de transfert entre sites</span><b class="neg">${money(s.fraisTr)}</b></div></div>
+  ${chargesBilanHTML('nsinv',p,cur.site)}
   <h2 class="sec">Portefeuille au ${fdate(D)}</h2>
   <div class="card">
     <div class="row"><span>Total des clients</span><b>${cur.site==='Tous'?S.data.nsinv.clients.length:new Set(S.inv.loans.filter(siteOk).map(L=>L.clientId)).size}</b></div>
@@ -1042,11 +1044,11 @@ function viewInvBilan(){
   ${cur.bt==='an'?`<h2 class="sec">Mois par mois</h2>${yearTable(ym=>{const x=invStats(ym,cur.site);return {dec:x.decaisse,remb:x.rembourse,rev:x.it+x.frais+x.penal,app:x.apports,nb:x.newLoans}},
     [{k:'dec',l:'Prêté'},{k:'remb',l:'Payé'},{k:'rev',l:'Revenus'},{k:'app',l:'Apports'},{k:'nb',l:'Prêts',cnt:1}])}`:''}
   <p style="font-size:12px;color:var(--muted);margin:8px 4px">Les intérêts sont comptés au fur et à mesure des paiements reçus.</p>
-  <button class="btn ghost" data-act="printBilan" data-arg="nsinv">Imprimer / PDF</button>`;
+  <div class="btn2"><button class="btn ghost" data-act="printBilan" data-arg="nsinv">Imprimer / PDF</button><button class="btn ghost" data-act="xlsxBilans" data-arg="${(prefixNow()).slice(0,4)}">Excel (année)</button></div>`;
 }
 function clientLoansHTML(c){
   const loans=S.inv.loans.filter(L=>L.clientId===c.id);
-  return `${clientStatsHTML(c)}${riskHTML(c)}<h4>Prêts du client (${loans.length})</h4><div class="list">${loans.map(L=>loanItem(L)).join('')||'<div class="card empty" style="padding:12px">Aucun prêt</div>'}</div>
+  return `${clientStatsHTML(c)}<h4>Plafond de prêt</h4>${plafondHTML(c.id)||'<div class="card" style="font-size:14px">Plafonds désactivés</div>'}${riskHTML(c)}${photosHTML('client:'+c.id,PH_CLIENT,'Client '+c.nom)}<h4>Prêts du client (${loans.length})</h4><div class="list">${loans.map(L=>loanItem(L)).join('')||'<div class="card empty" style="padding:12px">Aucun prêt</div>'}</div>
     <button class="btn" data-act="newLoanFor" data-arg="${c.id}">Nouveau prêt pour ce client</button>`;
 }
 
@@ -1199,7 +1201,10 @@ function firstDate(f){
   const d=[]; const add=v=>{ if(v&&/^\d{4}-\d\d-\d\d/.test(v)) d.push(v.slice(0,10)); };
   if(f.id==='nsinv'){ S.inv.pays.forEach(p=>add(p.date)); S.inv.loans.forEach(L=>add(L.debut)); S.inv.convs.forEach(c=>add(c.date)); S.inv.transfers.forEach(t=>add(t.date)); }
   else if(f.id==='nncap'){ S.cap.ops.forEach(o=>add(o.date)); S.cap.contrats.forEach(C=>add(C.debut)); S.data.nncap.transactions.forEach(x=>add(x.date)); }
-  else if(f.bilan) [...f.bilan.inc,...f.bilan.exp].forEach(src=>S.data[f.id][src.c].forEach(x=>add(x[src.date||'date'])));
+  else if(f.id==='nntrans'){ S.tm.vers.forEach(v=>add(v.date)); S.tm.contrats.forEach(C=>add(C.debut)); S.data.nntrans.motos.forEach(m=>add(m.achat)); }
+  else if(f.id==='nnimmo'){ S.im.loyers.forEach(p=>add(p.date)); S.im.baux.forEach(B=>add(B.debut)); }
+  if(f.id!=='groupe') S.charges.forEach(c=>{ if(c.fil===f.id) add(c.date); });
+  if(f.bilan) [...f.bilan.inc,...f.bilan.exp].forEach(src=>S.data[f.id][src.c].forEach(x=>add(x[src.date||'date'])));
   d.sort(); return d[0]||'';
 }
 function sinceHead(first){
@@ -1228,6 +1233,13 @@ function sinceHTML(f){
     extra=kpiHTML([{l:'Contrats signés',v:S.cap.contrats.length},{l:'Versements des agents',v:s.verse,f:'money'},
       {l:'Primes payées',v:s.primeM+s.primeF,f:'money'},{l:'Bénéfice net cumulé',v:s.benef,f:'money'}]);
     note='Le capital confié aux agents compte comme une sortie, et revient en entrée quand il est restitué.';
+  } else if(f.id==='nntrans'){
+    const s=tmStats('');
+    extra=kpiHTML([{l:'Contrats de chauffeurs',v:S.tm.contrats.length},{l:'Versements reçus au total',v:s.vers,f:'money'},{l:'Motos achetées',v:s.achats,f:'money'},{l:'Charges au total',v:sum(chargesOf('nntrans'),'montant'),f:'money'}]);
+    note='L’achat des motos compte comme une sortie : il est remboursé peu à peu par les versements des chauffeurs.';
+  } else if(f.id==='nnimmo'){
+    const s=imStats('');
+    extra=kpiHTML([{l:'Baux signés',v:S.im.baux.length},{l:'Loyers encaissés au total',v:s.loyers,f:'money'},{l:'Charges au total',v:sum(chargesOf('nnimmo'),'montant'),f:'money'},{l:'Taux d’occupation actuel (%)',v:imOccupation().taux}]);
   }
   return `<h2 class="sec">${sinceHead(first)}</h2>${kpiHTML(K)}${extra}
   <details class="card" style="margin-top:2px"><summary style="font-weight:700">Détail des entrées et des sorties</summary><div style="margin-top:8px">${partsHTML(fl.parts)}</div>
@@ -1262,6 +1274,7 @@ function loanForm(L,preset={}){
       <div class="two"><div class="field"><label for="l_ctel">Téléphone</label><input id="l_ctel" type="tel"></div>
       <div class="field"><label for="l_cpnum">Pièce d’identité N°</label><input id="l_cpnum" type="text"></div></div>
       <div class="field"><label for="l_cadr">Adresse</label><input id="l_cadr" type="text"></div></div>
+    <div id="lplaf"></div>
     <h4>Conditions</h4>
     <div class="preview" id="lprev"></div>
     ${F('montant','Total prêté','money')}
@@ -1284,7 +1297,8 @@ function loanForm(L,preset={}){
     <button class="btn" id="ok">${L?'Enregistrer les modifications':'Enregistrer le prêt'}</button><button class="btn ghost" data-act="close">Annuler</button>`);
   const q=id=>bg.querySelector('#'+id);
   bg.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{ v.type=b.dataset.t; bg.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x===b)); upd(); });
-  q('l_client').onchange=e=>{ q('newc').style.display=e.target.value==='__new'?'block':'none'; };
+  const plaf=()=>{ const id=q('l_client').value; q('lplaf').innerHTML=id&&id!=='__new'?plafondHTML(id):id==='__new'&&S.cfg.plafond.actif?`<div class="preview" style="margin-bottom:12px">Plafond conseillé : <b>${money(S.cfg.plafond.nouveau)}</b><br><small>Nouveau client : plafond de départ</small></div>`:''; };
+  q('l_client').onchange=e=>{ q('newc').style.display=e.target.value==='__new'?'block':'none'; plaf(); }; plaf();
   const chipJ=()=>bg.querySelectorAll('[data-j]').forEach(b=>b.classList.toggle('on',+b.dataset.j===+q('l_jours').value));
   const autoT=()=>{ if(!q('l_tauto').checked) return; const j=+q('l_jours').value, tj=+q('l_tjour').value||0; if(j>0) q('l_taux').value=Math.round(j*tj*100)/100; };
   const setEch=()=>{ const d=q('l_debut').value, j=+q('l_jours').value; if(d&&j>0) q('l_echeance').value=addD(d,j); autoT(); chipJ(); prev(); };
@@ -1319,7 +1333,8 @@ function loanForm(L,preset={}){
       (v.type==='gage'?`<br>Valeur du gage : <b style="color:${gv<tot?'var(--red)':'var(--ok)'}">${money(gv)}</b>${gv<tot?' — ne couvre pas le total':''}`:''); };
   bg.querySelector('.sheet').addEventListener('input',prev); q('l_mode').addEventListener('change',upd);
   drawGage(); upd();
-  q('ok').onclick=()=>{
+  const _g=L?edGuard(bg,'inv.loans~'+L.id,'ce prêt'):null;
+  q('ok').onclick=()=>{if(!edConfirm(_g)) return; 
     const o=read(); let cId=q('l_client').value;
     if(!cId){ toast('Choisissez un client'); return; }
     if(!(o.montant>0)){ toast('Saisissez le total prêté'); return; }
@@ -1330,6 +1345,10 @@ function loanForm(L,preset={}){
     else { if(!(o.duree>=1)){ toast('Saisissez la durée en mois'); return; } if(!o.premiere) o.premiere=addM(o.debut,1); o.echeance=''; }
     const gage=v.type==='gage'?v.gage.filter(g=>String(g.bien).trim()).map(g=>({bien:String(g.bien).trim(),marque:String(g.marque||'').trim(),valeur:+g.valeur||0})):[];
     if(v.type==='gage'&&!gage.length){ toast('Ajoutez au moins un bien en gage'); return; }
+    { const pl=cId==='__new'?(S.cfg.plafond.actif?{max:+S.cfg.plafond.nouveau,why:'Nouveau client'}:null):plafondInfo(cId);
+      if(pl&&o.montant>pl.max&&!(L&&L.montant===o.montant&&L.depassement)){
+        if(!confirm(`Le montant (${money(o.montant)}) dépasse le plafond conseillé pour ce client : ${money(pl.max)}.\n${pl.why}.\n\nAccorder quand même ? (ce sera noté dans le journal)`)) return;
+        o.depassement=true; } else if(pl&&o.montant<=pl.max) o.depassement=false; }
     if(cId==='__new'){ const nom=q('l_cnom').value.trim(); if(!nom){ toast('Saisissez le nom du client'); return; }
       const c={id:uid(),cree:todayISO(),nom,tel:q('l_ctel').value.trim(),piece:'',pieceNum:q('l_cpnum').value.trim(),adresse:q('l_cadr').value.trim()};
       S.data.nsinv.clients.push(c); cId=c.id; }
@@ -1365,15 +1384,18 @@ function loanFiche(id){
       <div class="card kpi"><div class="l">Reste dû</div><div class="v">${money(st.reste)}</div></div>
       <div class="card kpi ${st.retard>=1?'red':''}"><div class="l">En retard${st.jours?' ('+st.jours+' j)':''}</div><div class="v">${money(st.retard)}</div></div></div>
     ${st.next?`<div class="card" style="margin-top:10px;font-size:14px">${L.mode==='unique'?'Échéance':'Prochaine échéance'} : <b>${fdate(st.next.due)}</b> — <b>${money(st.next.ech-st.next.paid)}</b></div>`:''}
-    ${st.statut!=='Soldé'?`<button class="btn" data-act="newPayFor" data-arg="${L.id}">${svg('coin',18)} Enregistrer un paiement</button>`:''}
+    ${penHTML(L)}
+    ${st.statut!=='Soldé'?`<button class="btn" data-act="newPayFor" data-arg="${L.id}">${svg('coin',18)} Enregistrer un paiement</button>
+      <button class="btn wa" data-act="waLoan" data-arg="${L.id}">${WA_ICON} Rappel WhatsApp${L.rappel?' <small style="opacity:.85">(dernier : '+fdate(L.rappel)+')</small>':''}</button>`:''}
     <div class="btn2"><button class="btn ghost" data-act="printLoan" data-arg="${L.id}">Fiche de prêt (PDF)</button><button class="btn ghost" data-act="decRc" data-arg="${L.id}">Reçu de remise</button></div>
     <h4>Prêté à</h4>
     <div class="card">${[['Nom et prénoms',c.nom],['Téléphone',c.tel],['Pièce d’identité N°',[c.piece,c.pieceNum].filter(Boolean).join(' ')],['Adresse',c.adresse]]
       .map(([l,v])=>`<div class="row"><span>${l}</span><b>${esc(v||'—')}</b></div>`).join('')}</div>
     ${c.tel?`<a class="btn ghost" href="tel:${esc(c.tel)}">Appeler ${esc(c.tel)}</a>`:''}
+    ${photosHTML('loan:'+L.id,PH_LOAN,'Prêt '+L.numero+' — '+c.nom)}
     <h4>Conditions</h4>
     <div class="card">${[['Date du prêt',fdate(L.debut)],['Date d’échéance',fdate(loanEch(L))+(L.mode==='unique'?' ('+daysBetween(L.debut,loanEch(L))+' jours)':'')],['Total prêté',money(L.montant)],['Intérêt enregistré (taux : '+tauxLbl(L)+')',money(st.R.interets)],['Total à rembourser',money(st.total)],
-      ['Remboursement',MODE_LBL[L.mode]+(L.mode!=='unique'?' · '+st.R.n+' × '+money(st.R.premiere):'')],['Frais de dossier',money(L.frais||0)],['Objet',L.objet],['Avaliste',[L.garantNom,L.garantTel].filter(Boolean).join(' · ')],['Établi par',L.agent],['Observations',L.notes]]
+      ['Remboursement',MODE_LBL[L.mode]+(L.mode!=='unique'?' · '+st.R.n+' × '+money(st.R.premiere):'')],['Frais de dossier',money(L.frais||0)],...(L.depassement?[['Plafond conseillé','Dépassé (accord confirmé)']]:[]),['Objet',L.objet],['Avaliste',[L.garantNom,L.garantTel].filter(Boolean).join(' · ')],['Établi par',L.agent],['Observations',L.notes]]
       .map(([l,v])=>`<div class="row"><span>${l}</span><b>${esc(v||'—')}</b></div>`).join('')}</div>
     ${L.type==='gage'?`<h4>Gage</h4><div class="card">${(L.gage||[]).map(g=>`<div class="row"><span>${esc(g.bien)}${g.marque?'<br><small>'+esc(g.marque)+'</small>':''}</span><b>${money(g.valeur)}</b></div>`).join('')}
       <div class="row"><span><b style="color:var(--text)">Valeur totale du gage</b></span><b class="${gv<st.total?'neg':'pos'}">${money(gv)}</b></div></div>`:''}
@@ -1386,7 +1408,7 @@ function loanFiche(id){
 }
 
 /* ===================== Paiements de prêts ===================== */
-function payForm(loanId,p){
+function payForm(loanId,p,preset={}){
   const loans=S.inv.loans.map(L=>({L,st:loanState(L)})).filter(x=>x.st.statut!=='Soldé'||x.L.id===loanId||x.L.id===p?.loanId);
   if(!loans.length){ toast('Aucun prêt en cours. Enregistrez d’abord un prêt.'); return; }
   const lid=p?.loanId||loanId||'';
@@ -1394,8 +1416,8 @@ function payForm(loanId,p){
   const bg=sheet(`<h3>${p?'Modifier le paiement':'Enregistrer un paiement'}</h3>
     <div class="field"><label for="p_loan">Dossier de prêt</label><select id="p_loan"><option value="">— Choisir un prêt —</option>${loans.map(x=>`<option value="${x.L.id}" ${x.L.id===lid?'selected':''}>${esc(clientOf(x.L).nom)} — ${esc(x.L.numero)} (reste ${money(x.st.reste)})</option>`).join('')}</select></div>
     <div class="preview" id="pinfo"></div>
-    <div class="field"><label for="p_type">Type</label><select id="p_type">${['Remboursement','Pénalité','Frais'].map(x=>`<option value="${x}" ${x===(p?.type||'Remboursement')?'selected':''}>${OP_LBL[x]}</option>`).join('')}</select></div>
-    <div class="two"><div class="field"><label for="p_montant">Montant reçu (${esc(S.settings.currency)})</label><input id="p_montant" type="number" inputmode="decimal" step="any" value="${p?p.montant:sugg(lid)}"></div>
+    <div class="field"><label for="p_type">Type</label><select id="p_type">${['Remboursement','Pénalité','Frais'].map(x=>`<option value="${x}" ${x===(p?.type||preset.type||'Remboursement')?'selected':''}>${OP_LBL[x]}</option>`).join('')}</select></div>
+    <div class="two"><div class="field"><label for="p_montant">Montant reçu (${esc(S.settings.currency)})</label><input id="p_montant" type="number" inputmode="decimal" step="any" value="${p?p.montant:preset.montant??sugg(lid)}"></div>
     <div class="field"><label for="p_date">Date du paiement</label><input id="p_date" type="date" value="${p?.date||todayISO()}"></div></div>
     <div class="two"><div class="field"><label for="p_mode">Mode</label><select id="p_mode">${MODES_PAY.map(x=>`<option ${x===(p?.mode||'Espèces')?'selected':''}>${x}</option>`).join('')}</select></div>
     <div class="field"><label for="p_ref">Référence (facultatif)</label><input id="p_ref" type="text" value="${esc(p?.ref||'')}"></div></div>
@@ -1403,7 +1425,8 @@ function payForm(loanId,p){
   const q=id=>bg.querySelector('#'+id);
   const info=()=>{ const x=loans.find(z=>z.L.id===q('p_loan').value); q('pinfo').innerHTML=x?`Reste dû : <b>${money(x.st.reste)}</b>${x.st.retard>=1?` · En retard : <b style="color:var(--red)">${money(x.st.retard)}</b>`:''}${x.st.next?`<br>Échéance : ${fdate(x.st.next.due)} — <b>${money(x.st.next.ech-x.st.next.paid)}</b>`:''}`:'Choisissez le prêt concerné.'; };
   q('p_loan').onchange=()=>{ info(); if(!p) q('p_montant').value=sugg(q('p_loan').value); }; info();
-  q('ok').onclick=()=>{
+  const _g=p?edGuard(bg,'inv.pays~'+p.id,'ce paiement'):loanId?edGuard(bg,'inv.loans~'+loanId,'ce prêt','enregistre un paiement sur'):null;
+  q('ok').onclick=()=>{if(!edConfirm(_g)) return; 
     const loan=q('p_loan').value, montant=+q('p_montant').value;
     if(!loan){ toast('Choisissez un prêt'); return; } if(!(montant>0)){ toast('Saisissez le montant'); return; }
     const o=p||{id:uid(),cree:todayISO(),recu:nextNum('REC-INV')};
@@ -1450,7 +1473,8 @@ function convForm(C){
   const updE=()=>{ const d=q('c_date').value, j=+q('c_jours').value||30; if(d) q('c_echeance').value=addD(d,j); prev(); };
   q('c_date').addEventListener('change',updE); q('c_jours').addEventListener('input',updE);
   bg.querySelector('.sheet').addEventListener('input',prev); prev();
-  q('ok').onclick=()=>{
+  const _g=C?edGuard(bg,'inv.convs~'+C.id,'cette convention'):null;
+  q('ok').onclick=()=>{if(!edConfirm(_g)) return; 
     const o=read(); if(!o.nom){ toast('Saisissez le nom de l’investisseur'); return; } if(!(o.montant>0)){ toast('Saisissez le montant'); return; }
     if(!o.date) o.date=todayISO(); if(!o.echeance) o.echeance=addD(o.date,+o.jours||30);
     let target=C;
@@ -1538,7 +1562,8 @@ function trForm(T){
     {k:'contrats',l:'Contrats concernés (N°)'},{k:'mode',l:'Mode de transfert',t:'select',o:TR_MODES},{k:'ref',l:'Référence de la transaction'},{k:'frais',l:'Frais de transfert',t:'money'},{k:'emetteur',l:'Émetteur (nom)'},{k:'recepteur',l:'Récepteur (nom)'}];
   const bg=sheet(`<h3>${T?'Modifier le bordereau '+esc(T.numero):'Bordereau de transfert'}</h3>${FL.map(fl=>fieldHTML(fl,v[fl.k],'t_')).join('')}
     <button class="btn" id="ok">Enregistrer</button><button class="btn ghost" data-act="close">Annuler</button>`);
-  bg.querySelector('#ok').onclick=()=>{ const o={}; FL.forEach(fl=>o[fl.k]=readVal(fl,bg.querySelector('#t_'+fl.k)));
+  const _g=T?edGuard(bg,'inv.transfers~'+T.id,'ce bordereau'):null;
+  bg.querySelector('#ok').onclick=()=>{if(!edConfirm(_g)) return;  const o={}; FL.forEach(fl=>o[fl.k]=readVal(fl,bg.querySelector('#t_'+fl.k)));
     if(!(o.montant>0)){ toast('Saisissez le montant'); return; }
     let target=T; if(T) Object.assign(T,o); else { target={id:uid(),numero:nextNum('BTS'),cree:todayISO(),recuLe:'',montantRecu:'',observations:'',...o}; S.inv.transfers.push(target); }
     save(); closeAll(); render(); toast('Bordereau enregistré'); trFiche(target.id); };
@@ -1939,6 +1964,8 @@ function viewCapDash(){
     {l:'Versements ce mois',v:ms.verse,f:'money'},{l:'Primes payées ce mois',v:ms.primeM+ms.primeF,f:'money'},
     {l:'Versements en retard',v:act.reduce((s,x)=>s+x.st.retard,0),f:'money',red:1},{l:'Primes à payer',v:states.reduce((s,x)=>s+x.st.primeMReste+(x.C.cloture?0:x.st.primeFReste),0),f:'money'},
     {l:'Bénéfice net du mois',v:ms.benef,f:'money'},{l:'Bénéfice net cumulé',v:all.benef,f:'money'}])}
+  ${objHTML('nncap')}
+  ${rappelsCapHTML()}
   ${alertsHTML(capAlerts())}
   ${sinceHTML(F_('nncap'))}
   <h2 class="sec">Dernières opérations</h2>
@@ -2013,6 +2040,7 @@ function viewCapBilan(){
     <div class="row"><span>Primes de fin de contrat payées</span><b class="neg">${money(s.primeF)}</b></div>
     <div class="row"><span>Capital confié aux agents</span><b>${money(s.confie)}</b></div>
     <div class="row"><span>Capital restitué par les agents</span><b>${money(s.restitue)}</b></div></div>
+  ${chargesBilanHTML('nncap',p,cur.site)}
   <h2 class="sec">Par agent</h2>
   <div class="card scroll" style="padding:8px 10px"><table class="tbl"><thead><tr><th>Agent</th><th>Contrat</th><th>Versé</th><th>Primes</th><th>Net</th></tr></thead>
     <tbody>${rows.map(r=>`<tr data-act="cap" data-arg="${r.C.id}" style="cursor:pointer"><td style="text-align:left">${esc(agentOf(r.C).nom)}</td><td>${esc(r.C.numero)}</td><td>${num(r.v)}</td><td>${num(r.pr)}</td><td class="${r.v-r.pr<0?'neg':'pos'}">${num(r.v-r.pr)}</td></tr>`).join('')||'<tr><td colspan="5">Aucune opération sur la période</td></tr>'}</tbody></table></div>
@@ -2025,7 +2053,7 @@ function viewCapBilan(){
     <div class="row"><span>Capital à récupérer</span><b>${money(states.reduce((a,x)=>a+x.capDu,0))}</b></div></div>
   ${cur.bt==='an'?`<h2 class="sec">Mois par mois</h2>${yearTable(ym=>{const x=capStats(ym,cur.site);return {v:x.verse,p:x.primeM+x.primeF,n:x.benef,c:x.newC}},
     [{k:'v',l:'Versé'},{k:'p',l:'Primes'},{k:'n',l:'Net',cls:v=>v<0?'neg':''},{k:'c',l:'Contrats',cnt:1}])}`:''}
-  <button class="btn ghost" data-act="printBilan" data-arg="nncap">Imprimer / PDF</button>`;
+  <div class="btn2"><button class="btn ghost" data-act="printBilan" data-arg="nncap">Imprimer / PDF</button><button class="btn ghost" data-act="xlsxBilans" data-arg="${(prefixNow()).slice(0,4)}">Excel (année)</button></div>`;
 }
 
 /* ----- Modèle d'investissement par agent ----- */
@@ -2133,7 +2161,8 @@ function capForm(C,preset={}){
   q('k_agent').onchange=e=>{ q('newag').style.display=e.target.value==='__new'?'':'none'; };
   bg.querySelectorAll('[data-cap]').forEach(b=>b.onclick=()=>{ q('k_capital').value=b.dataset.cap; if(b.dataset.cap===''){ q('k_capital').focus(); } prev(); });
   bg.querySelector('.sheet').addEventListener('input',prev); bg.querySelector('.sheet').addEventListener('change',prev); prev();
-  q('ok').onclick=()=>{
+  const _g=C?edGuard(bg,'cap.contrats~'+C.id,'ce contrat'):null;
+  q('ok').onclick=()=>{if(!edConfirm(_g)) return; 
     const o=read(); let agentId=q('k_agent').value;
     if(!(o.capital>0)){ toast('Saisissez le capital confié'); return; }
     if(agentId==='__new'){ const nom=q('k_a_nom').value.trim(); if(!nom){ toast('Saisissez le nom de l’agent'); return; }
@@ -2177,7 +2206,8 @@ function capOpForm(kind,cid,date,o){
       :`Primes mensuelles dues : <b>${s.nbDues} × ${money(s.primeM)}</b> · Payées : <b>${money(s.primeMV)}</b><br>Prime de fin : <b>${money(s.primeF)}</b>${s.primeFDue?'':' (due à la fin du contrat le '+fdate(x.C.fin)+')'}`; };
   const re=()=>{ info(); if(!o) q('o_m').value=sugg(q('o_c').value,q('o_t').value); };
   q('o_c').onchange=re; if(types.length>1) q('o_t').onchange=re; info();
-  q('ok').onclick=()=>{ const c=q('o_c').value, m=+q('o_m').value, t=q('o_t').value;
+  const _g=o?edGuard(bg,'cap.ops~'+o.id,'cette opération'):cid?edGuard(bg,'cap.contrats~'+cid,'ce contrat','enregistre une opération sur'):null;
+  q('ok').onclick=()=>{if(!edConfirm(_g)) return;  const c=q('o_c').value, m=+q('o_m').value, t=q('o_t').value;
     if(!c){ toast('Choisissez le contrat'); return; } if(!(m>0)){ toast('Saisissez le montant'); return; }
     const x=o||{id:uid(),cree:todayISO(),recu:nextNum(t==='Versement'?'VRS-CAP':t==='Capital restitué'?'RST-CAP':'PRM-CAP')};
     Object.assign(x,{contratId:c,type:t,montant:m,date:q('o_d').value||todayISO(),mode:q('o_mode').value,ref:q('o_ref').value.trim(),mois:t==='Prime mensuelle'?+q('o_mois').value:''});
@@ -2222,6 +2252,8 @@ function capFiche(id){
     <div class="card">${[['Nom et prénoms',a.nom],['Téléphone',a.tel],['Né(e) le',[fdate(a.naissance)==='—'?'':fdate(a.naissance),a.lieuNaissance&&'à '+a.lieuNaissance].filter(Boolean).join(' ')],['Profession',a.profession],['Demeurant à',a.adresse],['Pièce d’identité n°',a.pieceNum]]
       .map(([l,v])=>`<div class="row"><span>${l}</span><b>${esc(v||'—')}</b></div>`).join('')}</div>
     ${a.tel?`<a class="btn ghost" href="tel:${esc(a.tel)}">Appeler ${esc(a.tel)}</a>`:''}
+    ${st.retard>=1&&open?`<button class="btn wa" data-act="waCap" data-arg="${C.id}">${WA_ICON} Rappel WhatsApp</button>`:''}
+    ${photosHTML('cap:'+C.id,PH_CONTRAT,'Contrat '+C.numero+' — '+a.nom)}
     <h4>Conditions du contrat</h4>
     <div class="card">${[['Capital confié',money(C.capital)],['Durée',C.mois+' mois'],['Date de début',fdate(C.debut)],['Date de fin',fdate(C.fin)],['Versement par jour (sauf dimanches)',money(st.daily)+' ('+num(C.pctJour,2)+' %)'],
       ['Versement par mois ('+st.jm+' jours)',money(st.daily*st.jm)],['Prime mensuelle de l’Agent',money(st.primeM)+' ('+num(C.pctPrimeM,2)+' %)'],['Prime de fin de contrat',money(st.primeF)+' ('+num(C.pctPrimeF,2)+' %)'],
@@ -2464,15 +2496,15 @@ const smSave=()=>{ try{ localStorage.setItem(SK,JSON.stringify(SM)); }catch(e){}
 const getP=p=>p.split('.').reduce((o,k)=>o&&o[k],S);
 const syncAvail=()=>location.protocol.startsWith('http');
 function syncArrays(){
-  const a=['inv.loans','inv.pays','inv.convs','inv.imv','inv.transfers','cap.contrats','cap.ops'];
+  const a=['inv.loans','inv.pays','inv.convs','inv.imv','inv.transfers','cap.contrats','cap.ops','log','trash','photos','charges','caisse.mvts','caisse.arretes','tm.contrats','tm.vers','im.baux','im.loyers'];
   FILIALES.forEach(f=>f.menus.filter(m=>m.type==='collection').forEach(m=>a.push('data.'+f.id+'.'+m.id)));
   return a;
 }
-const metaJ=id=>id==='meta~contacts'?JSON.stringify(S.contacts):id==='meta~company'?JSON.stringify({company:S.settings.company,currency:S.settings.currency}):JSON.stringify(S.seq);
+const metaJ=id=>id==='meta~contacts'?JSON.stringify(S.contacts):id==='meta~company'?JSON.stringify({company:S.settings.company,currency:S.settings.currency}):id==='meta~config'?JSON.stringify(S.cfg):JSON.stringify(S.seq);
 function localDocs(){
   const M=new Map();
   syncArrays().forEach(p=>(getP(p)||[]).forEach(x=>{ if(x&&x.id) M.set(p+'~'+x.id,{p,j:JSON.stringify(x)}); }));
-  ['meta~contacts','meta~company','meta~seq'].forEach(id=>M.set(id,{p:'meta',j:metaJ(id)}));
+  ['meta~contacts','meta~company','meta~seq','meta~config'].forEach(id=>M.set(id,{p:'meta',j:metaJ(id)}));
   return M;
 }
 function syncPendingCount(){ const L=localDocs(); let n=0; L.forEach((v,id)=>{ if(SM.h[id]!==H(v.j)) n++; }); Object.keys(SM.h).forEach(id=>{ if(!L.has(id)) n++; }); return n; }
@@ -2484,7 +2516,7 @@ function applyRemote(id,data){
     if(id==='meta~seq'){ let ch=false; for(const k in o){ if((S.seq[k]||0)<o[k]){ S.seq[k]=o[k]; ch=true; } } SM.h[id]=H(j); return ch; }
     if(SM.h[id]!=null&&H(cur)!==SM.h[id]&&cur!==j) return false; // modification locale en attente : elle gagne
     SM.h[id]=H(j); if(cur===j) return false;
-    if(id==='meta~contacts') S.contacts=o; else { S.settings.company=o.company||S.settings.company; S.settings.currency=o.currency||S.settings.currency; }
+    if(id==='meta~contacts') S.contacts=o; else if(id==='meta~config') S.cfg=cfgMerge(o,S.settings); else { S.settings.company=o.company||S.settings.company; S.settings.currency=o.currency||S.settings.currency; }
     return true;
   }
   const k=id.indexOf('~'), p=id.slice(0,k), rid=id.slice(k+1), arr=getP(p);
@@ -2494,11 +2526,11 @@ function applyRemote(id,data){
   if(del){ if(pending&&cur!==null) return false; delete SM.h[id]; if(i>=0){ arr.splice(i,1); return true; } return false; }
   if(pending&&cur!==j) return false;
   SM.h[id]=H(j); if(cur===j) return false;
-  const o=JSON.parse(j); if(i>=0) arr[i]=o; else arr.push(o); return true;
+  const o=JSON.parse(j); if(i>=0){ const t=arr[i]; Object.keys(t).forEach(k=>delete t[k]); Object.assign(t,o); } else arr.push(o); return true;
 }
-function syncSchedule(){ if(!SY.user||!SY.ready) return; clearTimeout(SY.timer); SY.timer=setTimeout(syncPush,700); }
+function syncSchedule(){ if(LOCK.locked||!SY.user||!SY.ready) return; clearTimeout(SY.timer); SY.timer=setTimeout(syncPush,700); }
 function syncPush(){
-  if(!SY.ready||!SY.db||!SY.user) return;
+  if(LOCK.locked||!SY.ready||!SY.db||!SY.user) return;
   const L=localDocs(), ops=[];
   L.forEach((v,id)=>{ if(SM.h[id]!==H(v.j)&&!SY.inflight.has(id+'|'+v.j)) ops.push({id,p:v.p,j:v.j}); });
   Object.keys(SM.h).forEach(id=>{ if(!L.has(id)&&!SY.inflight.has(id+'|del')) ops.push({id,del:true}); });
@@ -2526,17 +2558,22 @@ function purgeExamples(){
 }
 function syncStart(){
   if(SY.unsub) return;
-  if(!Object.keys(SM.h).length&&!SM.u){ purgeExamples(); localStorage.setItem(KEY,JSON.stringify(S)); }
+  if(LOCK.locked) return;
+  if(!Object.keys(SM.h).length&&!SM.u){ purgeExamples(); auditRebase(); persist(); }
   SY.ready=false; SY.err='';
   const q=FB.query(FB.collection(SY.db,'rec'),FB.where('u','>',FB.Timestamp.fromMillis(SM.u)),FB.orderBy('u'));
   SY.unsub=FB.onSnapshot(q,{includeMetadataChanges:true},snap=>{
     let ch=false;
     snap.docChanges().forEach(c=>{ if(c.type==='removed'||c.doc.metadata.hasPendingWrites) return;
       const d=c.doc.data({serverTimestamps:'none'}); if(!d.u) return;
-      if(applyRemote(c.doc.id,d)) ch=true; SM.u=Math.max(SM.u,d.u.toMillis()); });
+      const did=c.doc.id;
+      if(did.startsWith('pres~')) presenceRemote(did,d);
+      else if(did.startsWith('pbin~')) photoRemote(did,d);
+      else if(applyRemote(did,d)) ch=true;
+      SM.u=Math.max(SM.u,d.u.toMillis()); });
     smSave();
-    if(ch){ localStorage.setItem(KEY,JSON.stringify(S)); syncRender(); }
-    if(!snap.metadata.fromCache){ SY.online=true; if(!SY.ready){ SY.ready=true; SM.last=new Date().toISOString(); smSave(); syncPush(); } }
+    if(ch){ auditRebase(); persist(); syncRender(); presenceCheck(); }
+    if(!snap.metadata.fromCache){ SY.online=true; if(!SY.ready){ SY.ready=true; SM.last=new Date().toISOString(); smSave(); syncPush(); photoSyncPending(); } }
     syncUI();
   },e=>{ SY.err=e.code||e.message; SY.unsub=null; syncUI(); });
 }
@@ -2604,7 +2641,9 @@ const ACT4={
 };
 window.addEventListener('online',()=>{ SY.err=''; if(SY.user&&!SY.unsub) syncStart(); syncSchedule(); syncUI(); });
 window.addEventListener('offline',syncUI);
-if(SM.email&&syncAvail()) syncLoad().catch(()=>{});
+function startSync(){ if(SM.email&&syncAvail()) syncLoad().catch(()=>{}); }
+
+/*__MODS__*/
 
 /* ===================== Actions ===================== */
 const ACT={
@@ -2659,7 +2698,7 @@ const ACT={
     const a=document.createElement('a'); a.href=URL.createObjectURL(file); a.download=name; document.body.appendChild(a); a.click(); a.remove(); toast('Sauvegarde téléchargée'); },
   importData:()=>$('#importFile').click(),
   wipe:()=>{ if(!confirm('Effacer TOUTES les données de ce téléphone ? Cette action est définitive.')) return; if(!confirm('Confirmez : tout effacer ?')) return;
-    S=migrate(blank(false)); syncResetLocal(); save(); render(); toast(SY.user?'Données effacées : les données en ligne vont être rechargées':'Données effacées'); },
+    const keepLog=S.log; S=migrate(blank(false)); S.log=keepLog; auditRebase(); auditNote('import','Toutes les données de ce téléphone ont été effacées'); syncResetLocal(); save(); render(); toast(SY.user?'Données effacées : les données en ligne vont être rechargées':'Données effacées'); },
 };
 
 function toast(t){ document.querySelector('.toast')?.remove(); const d=document.createElement('div'); d.className='toast'; d.textContent=t; document.body.appendChild(d); setTimeout(()=>d.remove(),2200); }
@@ -2669,14 +2708,17 @@ window.NN={
   filter:v=>{ cur.q=v; filterList(); },
   setPeriod:(k,v)=>{ if(!v&&!['pm','km','kd'].includes(k)) return; cur[k]=v; keepNav(); render(); },
   setSite:v=>{ S.settings.site=v; save(); toast('Site enregistré'); },
+  setMe:v=>{ localStorage.setItem('nn.me',v.trim()); toast('Nom enregistré'); },
+  setAutoLock:v=>{ localStorage.setItem('nn.autolock',v); toast('Réglage enregistré'); },
   setCur:v=>{ S.settings.currency=v; save(); render(); toast('Devise enregistrée'); },
   simSet, capSet, simTable:()=>simTable(),
   importFile:inp=>{ const file=inp.files[0]; if(!file) return; const rd=new FileReader();
     rd.onload=()=>{ try{ const o=JSON.parse(rd.result); if(!o||!o.data||!o.settings) throw 0;
         if(!confirm('Remplacer les données de ce téléphone par celles de la sauvegarde ?')) return;
-        S=migrate(o); syncResetLocal(); save(); render(); toast('Sauvegarde importée'); }catch(e){ toast('Fichier de sauvegarde invalide'); } inp.value=''; };
+        S=migrate(o); auditRebase(); auditNote('import','Sauvegarde importée ('+file.name+')'); syncResetLocal(); save(); render(); toast('Sauvegarde importée'); }catch(e){ toast('Fichier de sauvegarde invalide'); } inp.value=''; };
     rd.readAsText(file); },
 };
+Object.assign(window.NN,NNM);
 
 /* ===================== Icône, manifeste, hors ligne ===================== */
 const online=location.protocol.startsWith('http');
@@ -2686,8 +2728,14 @@ if(online){ $('#manifest').href='manifest.webmanifest';
 else{ const man={name:'N&N Groupe',short_name:'N&N Groupe',start_url:'.',display:'standalone',background_color:'#F3F4F7',theme_color:'#022F58',icons:[{src:LOGO,sizes:'512x512',type:'image/png'}]};
   $('#manifest').href='data:application/manifest+json,'+encodeURIComponent(JSON.stringify(man)); }
 
-render();
-showLock();
+// Démarrage une fois les données disponibles (tout de suite, ou après le code PIN)
+function boot(){
+  auditRebase();
+  if(trashPurge()) save();
+  persist(); render(); startSync();
+  try{ bootHooks.forEach(f=>f()); }catch(e){ console.error(e); }
+}
+if(LOCK.locked) showLock(); else boot();
 }
 </script>
 </body>
