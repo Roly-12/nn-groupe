@@ -1070,6 +1070,9 @@ function loanForm(L,preset={}){
     ${F('mode','Remboursement','select',Object.entries(MODE_LBL))}
     <div class="two"><div class="field"><label for="l_taux" id="lbl_taux">Taux d’intérêt (%)</label>${inputHTML({k:'taux',t:'percent'},v.taux,'l_')}</div>
       <div id="w_tunit">${F('tunit','Le taux est','select',[['mois','par mois'],['an','par an']])}</div></div>
+    <div class="field" id="w_jours"><label for="l_jours">Durée du prêt (jours)</label>
+      <div class="seg" style="margin-bottom:8px">${[10,20,30].map(j=>`<button data-j="${j}">${j} jours</button>`).join('')}</div>
+      <input id="l_jours" type="number" inputmode="numeric" min="1" value="${v.echeance&&v.debut?Math.max(1,daysBetween(v.debut,v.echeance)):30}"></div>
     <div class="two">${F('debut','Date du prêt','date')}<div id="w_ech">${F('echeance','Date d’échéance','date')}</div></div>
     <div id="w_mens" class="two">${F('duree','Durée (mois)','number')}${F('premiere','1ʳᵉ échéance','date')}</div>
     <div class="two">${F('frais','Frais de dossier','money')}${F('modeDecaiss','Remis en','select',MODES_PAY)}</div>
@@ -1082,7 +1085,13 @@ function loanForm(L,preset={}){
   const q=id=>bg.querySelector('#'+id);
   bg.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{ v.type=b.dataset.t; bg.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x===b)); upd(); });
   q('l_client').onchange=e=>{ q('newc').style.display=e.target.value==='__new'?'block':'none'; };
-  q('l_debut').addEventListener('change',e=>{ if(!e.target.value) return; q('l_premiere').value=addM(e.target.value,1); q('l_echeance').value=addD(e.target.value,30); });
+  const chipJ=()=>bg.querySelectorAll('[data-j]').forEach(b=>b.classList.toggle('on',+b.dataset.j===+q('l_jours').value));
+  const setEch=()=>{ const d=q('l_debut').value, j=+q('l_jours').value; if(d&&j>0) q('l_echeance').value=addD(d,j); chipJ(); prev(); };
+  bg.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{ q('l_jours').value=b.dataset.j; setEch(); });
+  q('l_jours').addEventListener('input',setEch);
+  q('l_echeance').addEventListener('change',e=>{ const d=q('l_debut').value; if(d&&e.target.value) q('l_jours').value=Math.max(0,daysBetween(d,e.target.value)); chipJ(); });
+  q('l_debut').addEventListener('change',e=>{ if(!e.target.value) return; q('l_premiere').value=addM(e.target.value,1); setEch(); });
+  chipJ();
   const drawGage=()=>{ q('gage').innerHTML=v.gage.map((g,i)=>`<div class="card" style="padding:10px;margin-bottom:8px">
       <div class="field" style="margin-bottom:8px"><input data-i="${i}" data-k="bien" placeholder="Bien (télévision, congélateur…)" value="${esc(g.bien)}"></div>
       <div class="two"><div class="field" style="margin:0"><input data-i="${i}" data-k="marque" placeholder="Marque / n° de série" value="${esc(g.marque)}"></div>
@@ -1094,12 +1103,12 @@ function loanForm(L,preset={}){
   const NUMS=['montant','taux','duree','frais'];
   const read=()=>{ const o={}; ['site','montant','mode','taux','tunit','debut','echeance','duree','premiere','frais','modeDecaiss','objet','garantNom','garantTel','agent','notes']
       .forEach(k=>{ let x=q('l_'+k).value.trim(); if(NUMS.includes(k)&&x!=='') x=+x; o[k]=x; }); return o; };
-  const upd=()=>{ const m=q('l_mode').value; q('w_ech').style.display=m==='unique'?'':'none'; q('w_mens').style.display=m==='unique'?'none':'';
+  const upd=()=>{ const m=q('l_mode').value; q('w_ech').style.display=m==='unique'?'':'none'; q('w_jours').style.display=m==='unique'?'':'none'; q('w_mens').style.display=m==='unique'?'none':'';
     q('w_tunit').style.display=m==='unique'?'none':''; q('lbl_taux').textContent=m==='unique'?'Taux d’intérêt (%) sur le prêt':'Taux d’intérêt (%)';
     q('w_gage').style.display=v.type==='gage'?'':'none'; prev(); };
   const prev=()=>{ const o=read(); if(!(o.montant>0)||(o.mode!=='unique'&&!(o.duree>0))){ q('lprev').innerHTML='Saisissez le montant'+(o.mode!=='unique'?' et la durée':'')+' pour voir le total à rembourser.'; return; }
     const R=calcPret({...o,unite:'mois'}), tot=R.P+R.interets, gv=v.gage.reduce((s,g)=>s+(+g.valeur||0),0);
-    q('lprev').innerHTML=`Intérêt enregistré : <b>${money(R.interets)}</b><br>Total à rembourser : <b>${money(tot)}</b>${o.mode!=='unique'?` · ${R.n} échéance(s) de <b>${money(R.premiere)}</b>`:''}`+
+    q('lprev').innerHTML=`Intérêt enregistré : <b>${money(R.interets)}</b><br>Total à rembourser : <b>${money(tot)}</b>${o.mode==='unique'&&o.echeance?` le <b>${fdate(o.echeance)}</b>`:''}${o.mode!=='unique'?` · ${R.n} échéance(s) de <b>${money(R.premiere)}</b>`:''}`+
       (v.type==='gage'?`<br>Valeur du gage : <b style="color:${gv<tot?'var(--red)':'var(--ok)'}">${money(gv)}</b>${gv<tot?' — ne couvre pas le total':''}`:''); };
   bg.querySelector('.sheet').addEventListener('input',prev); q('l_mode').addEventListener('change',upd);
   drawGage(); upd();
@@ -1110,7 +1119,7 @@ function loanForm(L,preset={}){
     if(o.taux===''||o.taux<0) o.taux=0;
     if(!o.debut) o.debut=todayISO();
     if(o.mode==='unique'){ if(!o.echeance) o.echeance=addD(o.debut,30); if(o.echeance<o.debut){ toast('L’échéance doit être après la date du prêt'); return; }
-      o.duree=Math.max(1,Math.round(daysBetween(o.debut,o.echeance)/30)); o.premiere=o.echeance; }
+      o.duree=Math.max(1,Math.round(daysBetween(o.debut,o.echeance)/30)); o.premiere=o.echeance; o.jours=daysBetween(o.debut,o.echeance); }
     else { if(!(o.duree>=1)){ toast('Saisissez la durée en mois'); return; } if(!o.premiere) o.premiere=addM(o.debut,1); o.echeance=''; }
     const gage=v.type==='gage'?v.gage.filter(g=>String(g.bien).trim()).map(g=>({bien:String(g.bien).trim(),marque:String(g.marque||'').trim(),valeur:+g.valeur||0})):[];
     if(v.type==='gage'&&!gage.length){ toast('Ajoutez au moins un bien en gage'); return; }
@@ -1156,7 +1165,7 @@ function loanFiche(id){
       .map(([l,v])=>`<div class="row"><span>${l}</span><b>${esc(v||'—')}</b></div>`).join('')}</div>
     ${c.tel?`<a class="btn ghost" href="tel:${esc(c.tel)}">Appeler ${esc(c.tel)}</a>`:''}
     <h4>Conditions</h4>
-    <div class="card">${[['Date du prêt',fdate(L.debut)],['Date d’échéance',fdate(loanEch(L))],['Total prêté',money(L.montant)],['Intérêt enregistré (taux : '+tauxLbl(L)+')',money(st.R.interets)],['Total à rembourser',money(st.total)],
+    <div class="card">${[['Date du prêt',fdate(L.debut)],['Date d’échéance',fdate(loanEch(L))+(L.mode==='unique'?' ('+daysBetween(L.debut,loanEch(L))+' jours)':'')],['Total prêté',money(L.montant)],['Intérêt enregistré (taux : '+tauxLbl(L)+')',money(st.R.interets)],['Total à rembourser',money(st.total)],
       ['Remboursement',MODE_LBL[L.mode]+(L.mode!=='unique'?' · '+st.R.n+' × '+money(st.R.premiere):'')],['Frais de dossier',money(L.frais||0)],['Objet',L.objet],['Avaliste',[L.garantNom,L.garantTel].filter(Boolean).join(' · ')],['Établi par',L.agent],['Observations',L.notes]]
       .map(([l,v])=>`<div class="row"><span>${l}</span><b>${esc(v||'—')}</b></div>`).join('')}</div>
     ${L.type==='gage'?`<h4>Gage</h4><div class="card">${(L.gage||[]).map(g=>`<div class="row"><span>${esc(g.bien)}${g.marque?'<br><small>'+esc(g.marque)+'</small>':''}</span><b>${money(g.valeur)}</b></div>`).join('')}
