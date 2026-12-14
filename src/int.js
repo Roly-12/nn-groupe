@@ -79,7 +79,7 @@ function viewClientStats(){
     .map(([k,l])=>`<option value="${k}" ${(cur.cs||'n')===k?'selected':''}>${l}</option>`).join('')}</select></div>
   <div class="list">${list.map((x,i)=>`<button class="card item" data-act="detail" data-arg="nsinv|clients|${x.c.id}"><div class="ic" style="font-weight:800">${i+1}</div>
     <div class="tx"><div class="t">${esc(x.c.nom)}</div><div class="s">${x.n} prêt${x.n>1?'s':''} · ${money(x.total)} emprunté${x.n?' · client depuis '+ancTxt(x.anc):''}</div>
-      <div>${x.tags.map(t=>`<span class="badge ${SEG_CLS[t]}">${esc(t)}</span>`).join(' ')}</div></div>
+      <div>${x.tags.map(t=>`<span class="badge ${SEG_CLS[t]}">${esc(t)}</span>`).join(' ')}</div>${x.tags.includes('À risque')?(()=>{const a=riskAnalysis(x.c);return `<div class="s" style="color:#c62828;white-space:normal;margin-top:4px">Risque ${a.niv[0].toLowerCase()} (${a.score}/100) · ${esc(a.court)}</div>`})():''}</div>
     <div class="r pos">${money(x.interets)}<div class="s">intérêts</div></div></button>`).join('')||'<div class="card empty">Aucun client dans cette catégorie</div>'}</div>
   <details class="card" style="margin-top:10px;font-size:13px"><summary>Comment les catégories sont calculées</summary>${Object.entries(SEG_INFO).map(([k,v])=>`<div style="margin-top:6px"><b>${k}</b> : ${esc(v)}.</div>`).join('')}</details>`;
 }
@@ -89,4 +89,55 @@ function clientStatsHTML(c){
   <div class="card">${[['Client depuis',x.first?fdate(x.first)+' ('+ancTxt(x.anc)+')':'—'],['Nombre de prêts',x.n+(x.n12!==x.n?' (dont '+x.n12+' sur 12 mois)':'')],['Total emprunté',money(x.total)],['Intérêts rapportés',money(x.interets)],
     ['Prêts en cours',x.enCours?x.enCours+' · reste '+money(x.reste):'Aucun'],['Prêts remboursés à temps',x.aTemps],['Prêts remboursés en retard',x.payesEnRetard],['Dernier prêt',x.last?fdate(x.last):'—']]
     .map(([l,v])=>`<div class="row"><span>${l}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
+}
+
+/* ===================== Analyse du risque ===================== */
+function riskAnalysis(c){
+  const t=todayISO(), loans=S.inv.loans.filter(L=>L.clientId===c.id).map(loanInt);
+  const F=[], P=[]; let score=0;
+  const act=loans.filter(x=>x.st.statut!=='Soldé'), soldes=loans.filter(x=>x.st.statut==='Soldé');
+  act.forEach(x=>{ const L=x.L, st=x.st, num=esc(L.numero||'');
+    if(st.statut==='En litige'){ score+=45; F.push(`<b>Prêt ${num} en litige</b>${L.litige?' depuis le '+fdate(L.litige):''} : il reste <b>${money(st.reste)}</b> à récupérer.`); }
+    else if(st.statut==='En retard'){ const j=st.jours; score+=j>30?40:j>7?25:15;
+      F.push(`<b>Prêt ${num} en retard de ${j} jour${j>1?'s':''}</b> : ${money(st.retard)} impayé${st.paid?` (le client a déjà versé ${money(st.paid)} sur ${money(st.total)})`:' — <b>aucun versement reçu</b>'}.`); if(!st.paid) score+=10; }
+    if(st.statut==='En retard'||st.statut==='En litige'){
+      const lp=st.pays.length?st.pays[st.pays.length-1].date:'';
+      const sans=lp?daysBetween(lp,t):(L.debut?daysBetween(L.debut,t):0);
+      if(sans>30){ score+=10; F.push(`Aucun paiement depuis <b>${sans} jours</b>${lp?' (dernier le '+fdate(lp)+')':' (depuis le début du prêt)'}.`); }
+      const g=gageTotal(L);
+      if(g>=st.reste) P.push(`La garantie du prêt ${num} (${money(g)}) couvre la somme due.`);
+      else if(g>0){ score+=5; F.push(`La garantie du prêt ${num} (${money(g)}) ne couvre que ${Math.round(g/st.reste*100)} % de la somme due.`); }
+      else { score+=10; F.push(`Le prêt ${num} n’a <b>aucune garantie</b> enregistrée.`); }
+    }
+  });
+  const lateR=soldes.map(x=>({x,j:x.st.stDate?daysBetween(loanEch(x.L),x.st.stDate):0})).filter(o=>o.j>0);
+  if(lateR.length){ const moy=Math.round(lateR.reduce((s,o)=>s+o.j,0)/lateR.length);
+    score+=Math.min(30,lateR.length*10);
+    F.push(`<b>${lateR.length} prêt${lateR.length>1?'s':''} sur ${soldes.length} remboursé${soldes.length>1?'s':''} en retard</b> (en moyenne ${moy} jour${moy>1?'s':''} après l’échéance${lateR.length<=3?' : '+lateR.map(o=>esc(o.x.L.numero)+' +'+o.j+' j').join(', '):''}).`); }
+  if(loans.some(x=>x.L.litige&&x.st.statut==='Soldé')){ score+=10; F.push('A déjà eu un prêt en litige par le passé (finalement soldé).'); }
+  const aTemps=soldes.length-lateR.length;
+  if(aTemps) P.push(`${aTemps} prêt${aTemps>1?'s':''} remboursé${aTemps>1?'s':''} à temps.`);
+  const recu=loans.reduce((s,x)=>s+x.recu,0), du=act.reduce((s,x)=>s+x.st.reste,0);
+  if(recu) P.push(`A déjà rapporté ${money(recu)} d’intérêts${du&&recu>=du?' — plus que ce qu’il doit encore':''}.`);
+  score=Math.min(100,score);
+  const niv=score>=60?['Élevé','red']:score>=30?['Moyen','warn']:['Faible','ok'];
+  const lit=act.some(x=>x.st.statut==='En litige'), maxJ=Math.max(0,...act.map(x=>x.st.statut==='En retard'?x.st.jours:0));
+  const R=[];
+  if(lit) R.push('Suivre le dossier de recouvrement et, si besoin, faire jouer la garantie.');
+  if(maxJ>30) R.push('Relance ferme et visite au client ; proposer un échéancier écrit. Envisager le passage en litige.');
+  else if(maxJ>7) R.push('Appeler le client et fixer une date de paiement précise.');
+  else if(maxJ>0) R.push('Simple rappel au client (retard récent).');
+  if(act.some(x=>['En retard','En litige'].includes(x.st.statut))) R.push('Ne pas accorder de nouveau prêt avant régularisation.');
+  else if(lateR.length) R.push('Pour un prochain prêt : montant plus faible, durée courte ou garantie exigée.');
+  return {score,niv,F,P,R,court:F.length?F[0].replace(/<[^>]+>/g,''):''};
+}
+function riskHTML(c){
+  const a=riskAnalysis(c); if(!a.F.length) return '';
+  const li=(arr,ic)=>arr.map(s=>`<div style="display:flex;gap:8px;margin:6px 0"><span style="flex:none;width:22px">${ic}</span><span style="flex:1">${s}</span></div>`).join('');
+  return `<h4>Analyse du risque</h4><div class="card" style="font-size:14px">
+    <div class="row"><span>Niveau de risque</span><b><span class="badge ${a.niv[1]}">${a.niv[0]}</span> ${a.score}/100</b></div>
+    <div style="height:6px;border-radius:3px;background:var(--line,#e5e7eb);margin:6px 0 10px"><div style="height:6px;border-radius:3px;width:${a.score}%;background:${a.niv[1]==='red'?'#c62828':a.niv[1]==='warn'?'#e09a00':'#2e7d32'}"></div></div>
+    <div style="font-weight:700;margin-top:4px">Pourquoi ?</div>${li(a.F,'⚠️')}
+    ${a.P.length?`<div style="font-weight:700;margin-top:10px">Points positifs</div>${li(a.P,'✅')}`:''}
+    ${a.R.length?`<div style="font-weight:700;margin-top:10px">Que faire ?</div>${li(a.R,'👉')}`:''}</div>`;
 }
