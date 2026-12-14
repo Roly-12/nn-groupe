@@ -543,6 +543,7 @@ function viewHome(){
   <div class="sub-grid">${subs.map(x=>{ const fl=flux(x,ym);
     return `<button class="card tile" data-go="${x.id}"><div class="ic" style="background:${x.color}">${svg(x.icon)}</div>
       <div><b>${esc(x.name)}</b><br><span>${money(fl.inc)}</span></div></button>`}).join('')}</div>
+  ${sinceGroupHTML()}
   <button class="btn ghost" data-go="groupe|bilan">Voir le bilan du groupe</button>
   <h2 class="sec">Dernières actualités</h2>
   <div class="list">${news.length?news.map(n=>`<button class="card item" data-go="groupe|actus"><div class="ic">${svg('news',20)}</div>
@@ -555,6 +556,7 @@ function viewDash(f,m){
   const tiles=f.menus.filter(x=>x.type==='collection'||x.type==='bilan');
   return `${kpiHTML(f.kpis.map(k=>({...k,v:k.c(d)})))}
   ${alertsHTML(f.alerts?f.alerts():[])}
+  ${f.bilan?sinceHTML(f):''}
   <h2 class="sec">Menu ${esc(f.name)}</h2>
   <div class="sub-grid">${tiles.map(t=>`<button class="card tile" data-go="${f.id}|${t.id}"><div class="ic" style="background:${f.color}">${svg(t.type==='bilan'?'chart':t.icon)}</div>
     <div><b>${esc(t.label)}</b><br><span>${t.type==='bilan'?'Mensuel et annuel':d[t.id].length+' élément(s)'}</span></div></button>`).join('')}</div>
@@ -920,6 +922,7 @@ function viewInvDash(){
     {l:'Montant en retard',v:late.reduce((s,x)=>s+x.st.retard,0),f:'money',red:1},{l:'Apports investisseurs en cours',v:sum(cs.map(x=>x.C),'montant'),f:'money'},
     {l:'Dû aux investisseurs',v:cs.reduce((s,x)=>s+x.st.reste,0),f:'money'}])}
   ${alertsHTML(alerts)}
+  ${sinceHTML(F_('nsinv'))}
   <h2 class="sec">Derniers paiements</h2>
   <div class="list">${last.length?last.map(payItem).join(''):'<div class="card empty">Aucun paiement</div>'}</div>
   <h2 class="sec">Menus</h2>
@@ -1189,6 +1192,55 @@ function riskHTML(c){
     <div style="font-weight:700;margin-top:4px">Pourquoi ?</div>${li(a.F,'⚠️')}
     ${a.P.length?`<div style="font-weight:700;margin-top:10px">Points positifs</div>${li(a.P,'✅')}`:''}
     ${a.R.length?`<div style="font-weight:700;margin-top:10px">Que faire ?</div>${li(a.R,'👉')}`:''}</div>`;
+}
+
+/* ===================== Depuis le début ===================== */
+function firstDate(f){
+  const d=[]; const add=v=>{ if(v&&/^\d{4}-\d\d-\d\d/.test(v)) d.push(v.slice(0,10)); };
+  if(f.id==='nsinv'){ S.inv.pays.forEach(p=>add(p.date)); S.inv.loans.forEach(L=>add(L.debut)); S.inv.convs.forEach(c=>add(c.date)); S.inv.transfers.forEach(t=>add(t.date)); }
+  else if(f.id==='nncap'){ S.cap.ops.forEach(o=>add(o.date)); S.cap.contrats.forEach(C=>add(C.debut)); S.data.nncap.transactions.forEach(x=>add(x.date)); }
+  else if(f.bilan) [...f.bilan.inc,...f.bilan.exp].forEach(src=>S.data[f.id][src.c].forEach(x=>add(x[src.date||'date'])));
+  d.sort(); return d[0]||'';
+}
+function sinceHead(first){
+  const t=todayISO();
+  return first?`Depuis le début <span style="text-transform:none;letter-spacing:0;font-weight:500">· ${fdate(first)}${first<t?' ('+ancTxt(daysBetween(first,t))+')':''}</span>`:'Depuis le début';
+}
+function partsHTML(parts){
+  const blk=(s,titre,cls)=>{ const p=parts.filter(x=>x.s===s); const tot=p.reduce((a,x)=>a+x.v,0);
+    return `<div style="font-weight:700;margin:4px 0 2px">${titre}</div>${p.map(x=>`<div class="row"><span>${esc(x.l)}</span><b>${money(x.v)}</b></div>`).join('')}
+      <div class="row"><span><b>Total</b></span><b class="${cls}">${money(tot)}</b></div>`; };
+  return `<div class="card" style="font-size:14px">${blk(1,'⬇️ Ce qui est rentré','pos')}<div style="height:10px"></div>${blk(-1,'⬆️ Ce qui est sorti','neg')}</div>`;
+}
+function sinceHTML(f){
+  const fl=flux(f,''), first=firstDate(f), solde=fl.inc-fl.exp;
+  const K=[{l:'Total rentré',v:fl.inc,f:'money'},{l:'Total sorti',v:fl.exp,f:'money'},{l:'Solde (rentré − sorti)',v:solde,f:'money',red:solde<0?1:0}];
+  let extra='', note='';
+  if(f.id==='nsinv'){
+    const s=invStats(''), enc=encoursAt(todayISO());
+    extra=kpiHTML([{l:'Prêts accordés',v:S.inv.loans.length},{l:'Clients servis',v:new Set(S.inv.loans.map(L=>L.clientId)).size},
+      {l:'Capital prêté au total',v:s.newAmt,f:'money'},{l:'Capital déjà récupéré',v:s.cap,f:'money'},
+      {l:'Intérêts encaissés',v:s.it,f:'money'},{l:'Frais et pénalités encaissés',v:s.frais+s.penal,f:'money'},
+      {l:'Gain réalisé (intérêts + frais + pénalités)',v:s.it+s.frais+s.penal,f:'money'},{l:'Capital encore dehors (prêté, pas encore rendu)',v:enc.encours,f:'money'}]);
+    note='Un solde négatif ne veut pas dire une perte : c’est surtout l’argent encore prêté aux clients, qui reviendra avec les remboursements.';
+  } else if(f.id==='nncap'){
+    const s=capStats('');
+    extra=kpiHTML([{l:'Contrats signés',v:S.cap.contrats.length},{l:'Versements des agents',v:s.verse,f:'money'},
+      {l:'Primes payées',v:s.primeM+s.primeF,f:'money'},{l:'Bénéfice net cumulé',v:s.benef,f:'money'}]);
+    note='Le capital confié aux agents compte comme une sortie, et revient en entrée quand il est restitué.';
+  }
+  return `<h2 class="sec">${sinceHead(first)}</h2>${kpiHTML(K)}${extra}
+  <details class="card" style="margin-top:2px"><summary style="font-weight:700">Détail des entrées et des sorties</summary><div style="margin-top:8px">${partsHTML(fl.parts)}</div>
+  ${note?`<p style="font-size:12px;color:var(--muted);margin:8px 2px 0">${note}</p>`:''}</details>`;
+}
+function sinceGroupHTML(){
+  const subs=FILIALES.filter(x=>x.id!=='groupe').map(x=>({x,fl:flux(x,''),first:firstDate(x)}));
+  const firsts=subs.map(s=>s.first).filter(Boolean).sort(), inc=subs.reduce((a,s)=>a+s.fl.inc,0), exp=subs.reduce((a,s)=>a+s.fl.exp,0);
+  return `<h2 class="sec">${sinceHead(firsts[0]||'')}</h2>
+  ${kpiHTML([{l:'Total rentré (groupe)',v:inc,f:'money'},{l:'Total sorti (groupe)',v:exp,f:'money'}])}
+  <div class="card" style="font-size:14px">${subs.map(s=>`<button class="row" style="width:100%;background:none;border:0;padding:8px 0;text-align:left;font:inherit;color:inherit" data-go="${s.x.id}">
+    <span><b>${esc(s.x.name)}</b><br><span style="font-size:12px;color:var(--muted)">${s.first?'depuis le '+fdate(s.first):'aucune opération'}</span></span>
+    <span style="text-align:right"><span class="pos">+ ${money(s.fl.inc)}</span><br><span class="neg">− ${money(s.fl.exp)}</span></span></button>`).join('')}</div>`;
 }
 
 /* ===================== Formulaire de prêt ===================== */
@@ -1888,6 +1940,7 @@ function viewCapDash(){
     {l:'Versements en retard',v:act.reduce((s,x)=>s+x.st.retard,0),f:'money',red:1},{l:'Primes à payer',v:states.reduce((s,x)=>s+x.st.primeMReste+(x.C.cloture?0:x.st.primeFReste),0),f:'money'},
     {l:'Bénéfice net du mois',v:ms.benef,f:'money'},{l:'Bénéfice net cumulé',v:all.benef,f:'money'}])}
   ${alertsHTML(capAlerts())}
+  ${sinceHTML(F_('nncap'))}
   <h2 class="sec">Dernières opérations</h2>
   <div class="list">${last.length?last.map(capOpItem).join(''):'<div class="card empty">Aucune opération</div>'}</div>
   <h2 class="sec">Menus</h2>

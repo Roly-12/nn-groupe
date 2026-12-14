@@ -108,6 +108,7 @@ function viewCapDash(){
     {l:'Versements en retard',v:act.reduce((s,x)=>s+x.st.retard,0),f:'money',red:1},{l:'Primes à payer',v:states.reduce((s,x)=>s+x.st.primeMReste+(x.C.cloture?0:x.st.primeFReste),0),f:'money'},
     {l:'Bénéfice net du mois',v:ms.benef,f:'money'},{l:'Bénéfice net cumulé',v:all.benef,f:'money'}])}
   ${alertsHTML(capAlerts())}
+  ${sinceHTML(F_('nncap'))}
   <h2 class="sec">Dernières opérations</h2>
   <div class="list">${last.length?last.map(capOpItem).join(''):'<div class="card empty">Aucune opération</div>'}</div>
   <h2 class="sec">Menus</h2>

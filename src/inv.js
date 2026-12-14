@@ -141,6 +141,7 @@ function viewInvDash(){
     {l:'Montant en retard',v:late.reduce((s,x)=>s+x.st.retard,0),f:'money',red:1},{l:'Apports investisseurs en cours',v:sum(cs.map(x=>x.C),'montant'),f:'money'},
     {l:'Dû aux investisseurs',v:cs.reduce((s,x)=>s+x.st.reste,0),f:'money'}])}
   ${alertsHTML(alerts)}
+  ${sinceHTML(F_('nsinv'))}
   <h2 class="sec">Derniers paiements</h2>
   <div class="list">${last.length?last.map(payItem).join(''):'<div class="card empty">Aucun paiement</div>'}</div>
   <h2 class="sec">Menus</h2>
