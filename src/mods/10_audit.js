@@ -14,7 +14,7 @@ const FIELD_LBL={montant:'Montant',date:'Date',taux:'Taux',echeance:'Échéance'
   loyer:'Loyer',caution:'Caution',jour:'Jour d’échéance',mois:'Mois',libelle:'Libellé',categorie:'Catégorie',sens:'Sens',rappel:'Rappel envoyé',penRemise:'Pénalité remise',
   immat:'Immatriculation',parJour:'Montant par jour',motoId:'Moto',chauffeurId:'Chauffeur',bienId:'Bien',locataireId:'Locataire',compte:'Montant compté',ecart:'Écart',
   depassement:'Dépassement du plafond',cloture:'Clôture',rupture:'Rupture',recuLe:'Reçu le',kind:'Type de photo',owner:'Dossier'};
-const PATH_FIL=(p,x)=>p.startsWith('inv.')?'nsinv':p.startsWith('cap.')?'nncap':p.startsWith('tm.')?'nntrans':p.startsWith('im.')?'nnimmo':p.startsWith('data.')?p.split('.')[1]:p==='charges'?(x&&x.fil)||'groupe':'groupe';
+const PATH_FIL=(p,x)=>p.startsWith('inv.')?'nsinv':p.startsWith('cap.')?'nncap':p.startsWith('tm.')?'nntrans':p.startsWith('im.')?'nnimmo':p.startsWith('pa.')?'nnpart':p.startsWith('data.')?p.split('.')[1]:p==='charges'?(x&&x.fil)||'groupe':'groupe';
 function recLabel(p,x){
   if(!x) return '';
   const mo=v=>money(v), ln=id=>S.inv.loans.find(L=>L.id===id)?.numero||'';
@@ -33,6 +33,8 @@ function recLabel(p,x){
     case 'tm.vers': return `Versement chauffeur ${mo(x.montant)}${S.tm.contrats.find(c=>c.id===x.contratId)?' · '+S.tm.contrats.find(c=>c.id===x.contratId).chauffeurNom:''}`;
     case 'im.baux': return `Bail ${x.numero||''} — ${x.locataireNom||''}`;
     case 'im.loyers': return `Loyer ${fmtYM(x.mois)} ${mo(x.montant)}${S.im.baux.find(b=>b.id===x.bailId)?' · '+S.im.baux.find(b=>b.id===x.bailId).locataireNom:''}`;
+    case 'pa.placements': return `Placement ${x.numero||''} — ${x.structure||''}`;
+    case 'pa.mvts': return `${x.type} ${mo(x.montant)}${S.pa.placements.find(P=>P.id===x.placementId)?' · '+S.pa.placements.find(P=>P.id===x.placementId).structure:''}`;
     case 'photos': return `Photo « ${x.kind||''} »${x.ownerLbl?' — '+x.ownerLbl:''}`;
   }
   if(p.startsWith('data.')){ const [,fid,mid]=p.split('.'), f=F_(fid), m=f?.menus.find(z=>z.id===mid);

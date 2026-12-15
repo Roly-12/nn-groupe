@@ -3,6 +3,7 @@ const CH_CATS={
   nsinv:['Loyer du bureau','Salaires','Commissions des agents','Transport / déplacements','Communication (crédit, internet)','Fournitures','Impôts et taxes','Frais bancaires / Mobile Money','Autre'],
   nncap:['Loyer du bureau','Salaires','Transport / déplacements','Communication (crédit, internet)','Fournitures','Impôts et taxes','Frais bancaires / Mobile Money','Autre'],
   nntrans:['Carburant','Entretien / réparation','Pièces détachées','Assurance','Vignette / taxes / stationnement','Amendes','Salaires','Autre'],
+  nnpart:['Déplacements / visites','Frais juridiques / notaire','Frais bancaires / Mobile Money','Communication (crédit, internet)','Autre'],
   nnimmo:['Travaux','Entretien / réparations','Eau / électricité','Impôt foncier / taxes','Gardiennage','Commission d’agence','Assurance','Autre'],
 };
 const PH_CHARGE=['Facture / justificatif'];
@@ -14,10 +15,11 @@ function chargesAdd(fid,prefix,r){
 }
 function chargeObjets(fid){
   if(fid==='nntrans') return {l:'Moto concernée',o:S.data.nntrans.motos.map(m=>[m.id,m.immat||m.marque||'Moto'])};
+  if(fid==='nnpart') return {l:'Placement concerné',o:S.pa.placements.map(P=>[P.id,P.structure+' ('+P.numero+')'])};
   if(fid==='nnimmo') return {l:'Bien concerné',o:S.data.nnimmo.biens.map(b=>[b.id,b.titre||'Bien'])};
   return null;
 }
-const chargeObjLbl=c=>c.objet?(c.fil==='nntrans'?S.data.nntrans.motos.find(m=>m.id===c.objet)?.immat:S.data.nnimmo.biens?.find(b=>b.id===c.objet)?.titre)||c.objetLbl||'':'';
+const chargeObjLbl=c=>c.objet?(c.fil==='nnpart'?S.pa.placements.find(P=>P.id===c.objet)?.structure:c.fil==='nntrans'?S.data.nntrans.motos.find(m=>m.id===c.objet)?.immat:S.data.nnimmo.biens?.find(b=>b.id===c.objet)?.titre)||c.objetLbl||'':'';
 function chargeItem(c){
   const o=chargeObjLbl(c);
   return `<button class="card item" data-s="${esc((c.libelle+' '+c.categorie+' '+o).toLowerCase())}" data-act="chOpen" data-arg="${c.id}">
@@ -85,6 +87,7 @@ function caisseMvts(){
   S.im.loyers.forEach(p=>{ const B=imById(p.bailId); add(p.date,B?imSite(B):'',p.mode,1,p.montant,'Loyer '+fmtYM(p.mois)+' — '+(B?imLocataire(B).nom:'—'),'nnimmo','imPayOpen',p.id); });
   S.im.baux.forEach(B=>{ add(B.debut,imSite(B),B.modeCaution,1,B.caution,'Caution reçue — '+imLocataire(B).nom,'nnimmo','imBail',B.id);
     if(B.cautionRendue) add(B.finLe||B.debut,imSite(B),'Espèces',-1,B.cautionRendue,'Caution rendue — '+imLocataire(B).nom,'nnimmo','imBail',B.id); });
+  S.pa.mvts.forEach(m=>{ const P=paById(m.placementId); add(m.date,P?.site,m.mode,PA_IN.includes(m.type)?1:-1,m.montant,(PA_LBL[m.type]||m.type)+' — '+(P?.structure||''),'nnpart','paMv',m.id); });
   S.charges.forEach(c=>add(c.date,c.site,c.mode,-1,c.montant,(c.libelle||c.categorie)+' ('+c.categorie+')',c.fil,'chOpen',c.id));
   S.caisse.mvts.forEach(m=>add(m.date,m.site,m.compte,m.sens==='Sortie'?-1:1,m.montant,m.libelle||'Mouvement de caisse',m.fil||'groupe','cmOpen',m.id));
   return A;
@@ -100,7 +103,7 @@ function viewCaisse(){
   const d=cur.cd, r=caisseDay(d,cur.cs,cur.cc);
   const ar=S.caisse.arretes.filter(a=>a.date===d&&(cur.cs==='Tous'||a.site===cur.cs)&&(cur.cc==='Tous'||a.compte===cur.cc));
   const per=COMPTES.map(c=>({c,v:caisseDay(d,cur.cs,c).clo}));
-  return `<div class="card" style="font-size:13px;color:var(--muted);margin-bottom:10px">Toutes les entrées et sorties d’argent des 4 filiales, jour par jour : prêts, versements, loyers, charges… Le solde se calcule tout seul. Le soir, comptez la caisse et faites l’<b>arrêté</b> pour repérer les écarts.</div>
+  return `<div class="card" style="font-size:13px;color:var(--muted);margin-bottom:10px">Toutes les entrées et sorties d’argent des filiales, jour par jour : prêts, versements, loyers, charges… Le solde se calcule tout seul. Le soir, comptez la caisse et faites l’<b>arrêté</b> pour repérer les écarts.</div>
   <div class="filters">${['Tous',...SITES].map(s=>`<button class="${cur.cs===s?'on':''}" data-act="cs" data-arg="${s}">${s==='Tous'?'Tous les sites':s}</button>`).join('')}</div>
   <div class="filters">${['Tous',...COMPTES].map(s=>`<button class="${cur.cc===s?'on':''}" data-act="cc" data-arg="${s}">${s==='Tous'?'Tous les comptes':s}</button>`).join('')}</div>
   <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><button class="btn ghost" style="width:auto;margin:0;padding:10px 14px" data-act="cday" data-arg="-1" aria-label="Jour précédent">‹</button>

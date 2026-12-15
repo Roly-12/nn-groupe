@@ -5,6 +5,7 @@ function objDefs(){ return {
          ['remb','Remboursements encaissés','money',ym=>invStats(ym).rembourse,1],['clients','Nouveaux clients','n',ym=>invStats(ym).newClients,1]],
   nncap:[['vers','Versements des agents','money',ym=>capStats(ym).verse,1],['contrats','Nouveaux contrats d’agent','n',ym=>capStats(ym).newC,1]],
   nntrans:[['vers','Versements des chauffeurs','money',ym=>tmStats(ym).vers,1],['motos','Motos en service','n',()=>tmMotosActives().length,0]],
+  nnpart:[['benef','Bénéfices reçus','money',ym=>paStats(ym).benef,1],['place','Argent placé','money',ym=>paStats(ym).place,1]],
   nnimmo:[['loy','Loyers encaissés','money',ym=>imStats(ym).loyers,1],['occ','Taux d’occupation (%)','pct',()=>imOccupation().taux,0]],
 }; }
 function objRows(fid,ym){ const O=S.cfg.obj[fid]||{}; return (objDefs()[fid]||[]).filter(d=>+O[d[0]]>0).map(([k,l,f,fn,pace])=>({k,l,f,v:fn(ym),o:+O[k],pace})); }

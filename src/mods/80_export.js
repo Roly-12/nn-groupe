@@ -86,7 +86,7 @@ function viewExport(){
     ${B('xlsxLoans','Prêts',S.inv.loans.length+' prêt(s), avec reste dû, retard et pénalités')}${B('xlsxPays','Paiements',S.inv.pays.length+' opération(s)')}
     ${B('xlsxClients','Clients',S.data.nsinv.clients.length+' client(s) avec plafond conseillé')}${B('xlsxConvs','Investisseurs',S.inv.convs.length+' convention(s)')}</div>
   <h2 class="sec">Autres filiales</h2><div class="list">
-    ${B('xlsxCap','N&N Capital','Contrats et opérations')}${B('xlsxTm','N&N Transport','Contrats, versements et motos')}${B('xlsxIm','N&N Immobilier','Baux et loyers')}${B('xlsxCharges','Charges','Toutes les filiales')}</div>
+    ${B('xlsxCap','N&N Capital','Contrats et opérations')}${B('xlsxTm','N&N Transport','Contrats, versements et motos')}${B('xlsxIm','N&N Immobilier','Baux et loyers')}${B('xlsxPa','N&N Participations','Placements et retours')}${B('xlsxCharges','Charges','Toutes les filiales')}</div>
   <h2 class="sec">Bilans et caisse</h2>
   <div class="field"><select aria-label="Année" onchange="NN.setXy(this.value)">${years.map(y=>`<option ${y===cur.xy?'selected':''}>${y}</option>`).join('')}</select></div>
   <div class="list">${B('xlsxBilans','Bilans '+cur.xy,'Entrées et sorties mois par mois, par filiale')}${B('xlsxCaisseY','Journal de caisse '+cur.xy,'Tous les mouvements d’argent')}${B('xlsxLog','Journal des modifications','Qui a fait quoi, et quand')}</div>`;
@@ -104,6 +104,6 @@ Object.assign(ACTM,{
   xlsxCaisseY:()=>exportXlsx('NN-Caisse-'+cur.xy,[shCaisse(cur.xy)]),
   xlsxBilans:y=>{ y=y&&/^\d{4}$/.test(y)?y:cur.xy||String(new Date().getFullYear()); exportXlsx('NN-Bilans-'+y,shBilans(y)); },
   xlsxLog:()=>exportXlsx('NN-Journal-'+todayISO(),[shLog()]),
-  xlsxAll:()=>exportXlsx('NN-Groupe-complet-'+todayISO(),[shLoans(),shPays(),shClients(),shConvs(),...shCap(),...shTm(),...shIm(),shCharges(),shCaisse(''),...shBilans(cur.xy||String(new Date().getFullYear())),shLog()]),
+  xlsxAll:()=>exportXlsx('NN-Groupe-complet-'+todayISO(),[shLoans(),shPays(),shClients(),shConvs(),...shCap(),...shTm(),...shIm(),...shPa(),shCharges(),shCaisse(''),...shBilans(cur.xy||String(new Date().getFullYear())),shLog()]),
 });
 Object.assign(NNM,{ setXy:v=>{ cur.xy=v; keepNav(); render(); } });

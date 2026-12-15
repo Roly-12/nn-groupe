@@ -276,4 +276,5 @@ function reopenOwnerX(k,id){
   if(k==='loc') return openDetail('nnimmo','locataires',id);
   if(k==='bail') return imFiche(id);
   if(k==='charge') return chargeFiche(id);
+  if(k==='pla') return paFiche(id);
 }

@@ -8,12 +8,13 @@ const PCG={
   '6251':'Assurances','6281':'Communication (téléphone, internet)','6311':'Frais bancaires et Mobile Money','6324':'Commissions et honoraires','6325':'Primes versées aux agents (N&N Capital)',
   '6371':'Gardiennage','6411':'Impôts et taxes','6612':'Salaires','6711':'Rémunération des investisseurs partenaires','6581':'Charges diverses (amendes, autres)',
   '7061':'Versements des chauffeurs (location de motos)','7062':'Loyers encaissés','7063':'Frais de dossier','7064':'Versements des agents (N&N Capital)',
+  '2661':'Placements dans d’autres structures (N&N Participations)','6541':'Pertes sur placements','6328':'Frais liés aux placements','7721':'Bénéfices reçus des placements',
   '7711':'Intérêts des prêts','7781':'Pénalités de retard','7581':'Produits divers',
 };
 const CH_CPT={'Loyer du bureau':'6221','Salaires':'6612','Commissions des agents':'6324','Transport / déplacements':'6181','Communication (crédit, internet)':'6281','Fournitures':'6055',
   'Impôts et taxes':'6411','Frais bancaires / Mobile Money':'6311','Carburant':'6042','Entretien / réparation':'6241','Pièces détachées':'6047','Assurance':'6251',
   'Vignette / taxes / stationnement':'6411','Amendes':'6581','Travaux':'6241','Entretien / réparations':'6241','Eau / électricité':'6051','Impôt foncier / taxes':'6411',
-  'Gardiennage':'6371','Commission d’agence':'6324'};
+  'Gardiennage':'6371','Commission d’agence':'6324','Déplacements / visites':'6181','Frais juridiques / notaire':'6324'};
 const treso=(mode,site)=>{ const c=compteOf(mode); return c==='Banque'?'5211':c==='Mobile Money'?'5511':(site||defSite())==='Brazzaville'?'5712':'5711'; };
 const JRN={'5711':'CPN','5712':'CBZ','5211':'BQ','5511':'MM'};
 function comptaEcritures(){
@@ -49,6 +50,13 @@ function comptaEcritures(){
   S.im.baux.forEach(B=>{ const n=imLocataire(B).nom;
     e(B.debut,B.numero,'Caution reçue — '+n,'nnimmo',[[treso(B.modeCaution,imSite(B)),+B.caution||0,0],['1651',0,+B.caution||0]]);
     if(B.cautionRendue) e(B.finLe,B.numero,'Caution rendue — '+n,'nnimmo',[['1651',+B.cautionRendue,0],[treso('Espèces',imSite(B)),0,+B.cautionRendue]]); });
+  S.pa.placements.forEach(P=>{ let inv=0, rec=0;
+    S.pa.mvts.filter(m=>m.placementId===P.id).sort(byDate).forEach(m=>{ const v=+m.montant||0, t=treso(m.mode,P.site), lb=(PA_LBL[m.type]||m.type)+' — '+P.structure;
+      if(m.type==='Mise de fonds'||m.type==='Apport complémentaire'){ inv+=v; e(m.date,m.recu,lb,'nnpart',[['2661',v,0],[t,0,v]]); }
+      else if(m.type==='Frais') e(m.date,m.recu,lb,'nnpart',[['6328',v,0],[t,0,v]]);
+      else if(m.type==='Bénéfice reçu') e(m.date,m.recu,lb,'nnpart',[[t,v,0],['7721',0,v]]);
+      else if(m.type==='Capital récupéré'){ const cap=Math.max(0,Math.min(v,inv-rec)); rec+=cap; e(m.date,m.recu,lb,'nnpart',[[t,v,0],['2661',0,cap],['7721',0,v-cap]]); } });
+    if(P.closLe&&+P.perte>0){ const p=Math.min(+P.perte,Math.max(0,inv-rec)); e(P.closLe,P.numero,'Perte sur placement — '+P.structure,'nnpart',[['6541',p,0],['2661',0,p]]); } });
   S.charges.forEach(c=>{ const v=+c.montant||0; e(c.date,'',(c.libelle||c.categorie)+(chargeObjLbl(c)?' — '+chargeObjLbl(c):''),c.fil,[[CH_CPT[c.categorie]||'6581',v,0],[treso(c.mode,c.site),0,v]]); });
   S.caisse.mvts.forEach(m=>{ const v=+m.montant||0, t=treso(m.compte,m.site);
     if(m.pair) e(m.date,'',m.libelle||'Virement interne',m.fil||'groupe',m.sens==='Sortie'?[['5851',v,0],[t,0,v]]:[[t,v,0],['5851',0,v]]);

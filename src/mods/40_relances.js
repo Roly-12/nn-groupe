@@ -128,7 +128,7 @@ Object.assign(ACTM,{
     {k:'fidele',l:'Client fidèle : × le plus gros prêt remboursé à temps'},{k:'bon',l:'Client sans incident : ×'},{k:'risque',l:'Client à risque : × le plafond de départ'}],S.cfg.plafond,
     'Le plafond est conseillé à la saisie du prêt. Le dépasser reste possible, mais demande une confirmation et est noté dans le journal. Un client avec un prêt en retard ou en litige a un plafond de 0.'),
   cfgWa:()=>cfgSheet('Messages WhatsApp',[{k:'avant',l:'Avant l’échéance',t:'textarea'},{k:'jour',l:'Le jour de l’échéance',t:'textarea'},{k:'retard',l:'Prêt en retard',t:'textarea'},
-    {k:'cap',l:'N&N Capital : versements en retard',t:'textarea'},{k:'moto',l:'N&N Transport : versements en retard',t:'textarea'},{k:'loyer',l:'N&N Immobilier : loyer',t:'textarea'}],S.cfg.wa,
+    {k:'cap',l:'N&N Capital : versements en retard',t:'textarea'},{k:'moto',l:'N&N Transport : versements en retard',t:'textarea'},{k:'loyer',l:'N&N Immobilier : loyer',t:'textarea'},{k:'part',l:'N&N Participations : faire le point',t:'textarea'}],S.cfg.wa,
     'Mots remplacés automatiquement : {nom} {montant} {numero} {date} {jours} {penalite} {mois} {bien} {etat}.'),
 });
 // N&N Capital : agents en retard de versement
